@@ -550,10 +550,9 @@ TEST(PpuSprites, TheSprite0FlagsArePerLine) {
 }
 
 // The OAM address is the evaluation's pointer: the evaluation begins at it, so the sprite
-// there is treated as sprite 0, and a 2C02G copies the eight-byte row the address is in
-// over OAM's first eight bytes as evaluation begins with the address at 8 or more (NESdev
-// wiki, "PPU registers", OAMADDR, Values during rendering and OAMADDR precautions; "PPU
-// sprite evaluation", Notes).
+// there is treated as sprite 0, and OAM's first eight bytes are left as they are; the row
+// copy of the 2C02G is the pre-render line's dot 0 (ppu_midframe_test) (NESdev wiki, "PPU
+// registers", OAMADDR, Values during rendering; "Errata", OAM).
 TEST(PpuSprites, TheEvaluationBeginsAtTheOamAddress) {
   Chip chip;
   for (std::size_t i = 0; i < 8; ++i) {
@@ -563,9 +562,8 @@ TEST(PpuSprites, TheEvaluationBeginsAtTheOamAddress) {
   chip.state.oamAddr = 0x14;
   chip.at(10, 64);
   chip.tick();  // dot 65
-  constexpr std::array<std::uint8_t, 8> kRow{0xA0, 0xA1, 0xA2, 0xA3, 10, 0x55, 0, 0};
-  for (std::size_t i = 0; i < kRow.size(); ++i) {
-    EXPECT_EQ(chip.state.oam[i], kRow[i]) << "byte " << i;  // the row at $10
+  for (std::size_t i = 0; i < 8; ++i) {
+    EXPECT_EQ(chip.state.oam[i], 0xF8) << "byte " << i;  // the first row is left alone
   }
   EXPECT_EQ(chip.state.oamBus, 10);  // the byte at $14
   chip.tick();                       // dot 66

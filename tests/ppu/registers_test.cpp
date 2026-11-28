@@ -90,11 +90,15 @@ struct Chip {
   }
 
   // A port access. One through $2007 is followed by the five dots to its strobe dot,
-  // where the read loads the buffer or the write lands and `v` steps, so a case reads the
-  // access's effect; the dots themselves are ppu_bus_test's.
+  // where the read loads the buffer or the write lands and `v` steps, and a write to
+  // $2006 by the three dots to its load of `v`, so a case reads the access's effect; the
+  // dots themselves are ppu_bus_test's and ppu_midframe_test's.
   void write(std::uint8_t port, std::uint8_t value) {
     ppuWrite(state, port, value, inputs);
     if (port == 7) settle();
+    if (port == 6) {
+      for (int dot = 0; dot < 3; ++dot) ppuTickDot(state, false, inputs);
+    }
   }
   std::uint8_t read(std::uint8_t port) {
     const std::uint8_t value = ppuRead(state, port, inputs);

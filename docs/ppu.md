@@ -7,8 +7,9 @@ ports fill, the port at `$2007` over the chip's own 14-bit address space, the fr
 runs 341 dots by 262 scanlines, the vertical-blank flag and the NMI output it drives, the warm-up
 window after power-on and reset, the memories the console and the chip hold, nametable RAM, palette
 RAM and object attribute memory, the background, fetched through the board and scrolled by `v`, the
-sprites, found in OAM a line ahead and fetched through the board, and the picture, 256 dots by 240
-lines, each resolved on its dot.
+sprites, found in OAM a line ahead and fetched through the board, the picture, 256 dots by 240
+lines, each resolved on its dot, and the ports written while the chip renders, each landing on
+the chip's own dots.
 
 The register file is what a program reads and writes, and the frame counter is what its timing
 stands on. With rendering enabled the chip fetches the background a tile every eight dots, finds the
@@ -52,6 +53,13 @@ The status table in the [README](../README.md) is the component's status row.
   - [The sprites' pixel and the multiplexer](#the-sprites-pixel-and-the-multiplexer)
 - [The picture](#the-picture)
   - [What a dot holds](#what-a-dot-holds)
+- [The ports while the chip renders](#the-ports-while-the-chip-renders)
+  - [$2001 and the picture](#2001-and-the-picture)
+  - [The second $2006 write](#the-second-2006-write)
+  - [$2007 while the chip renders](#2007-while-the-chip-renders)
+  - [$2004 while the chip renders](#2004-while-the-chip-renders)
+  - [Rendering turned off, and the rows of OAM](#rendering-turned-off-and-the-rows-of-oam)
+  - [OAM's decay](#oams-decay)
 - [The NMI output](#the-nmi-output)
   - [The interrupt](#the-interrupt)
   - [The $2002 race](#the-2002-race)
@@ -77,23 +85,27 @@ to.
 
 ```cpp
 // The chip after the reset line: $2000, $2001 with any write of it still short of the
-// frame counter, the temporary address, the fine X scroll, the write toggle and the read
-// buffer cleared, any $2007 access on its way dropped, the counter at dot 0 of scanline 0
+// frame counter or the picture, the temporary address, the fine X scroll, the write
+// toggle and the read buffer cleared, any $2007 access, $2006 load, $2004 write or switch
+// of the chip's address into OAM on its way dropped, the counter at dot 0 of scanline 0
 // of an even frame, and the warm-up window open; the vertical-blank, sprite 0 hit and
 // sprite overflow flags, the OAM address, the current address, the I/O bus with its
 // decay, the fetch latches, the shift registers, the pixels on their way to the picture,
-// the address lines, secondary OAM with the evaluation's place, the OAM bus, the sprite 0
-// flags, the output units and every memory keep what they hold (NESdev wiki, "PPU power
-// up state", Initial Register Values, the After Reset column and the note on the internal
-// reset signal).
+// the address lines, secondary OAM with the evaluation's place and the pointer, the OAM
+// bus, the sprite 0 flags, the output units, every memory and OAM's decay counts keep
+// what they hold (NESdev wiki, "PPU power up state", Initial Register Values, the After
+// Reset column and the note on the internal reset signal).
 void ppuReset(PpuState& state) noexcept;
 
 // A CPU write to port `port`, 0-7, the address's low three bits. Every write loads the
 // I/O bus whole. $2000, $2001, $2005 and $2006 then take the value as PpuState says,
-// unless the warm-up window stands; $2003 sets the OAM address; $2004 stores at the OAM
-// address and steps it; $2007 takes a write through the chip's address space at `v`,
-// which the chip makes on its own dots and steps `v` with (PpuDataAccess); a write to
-// $2002 loads the bus and nothing else.
+// unless the warm-up window stands, a $2001 write reaching the frame counter and the
+// picture's readers on their own dots and a $2006 second write loading `v` on its third;
+// $2003 sets the OAM address; $2004 stores at the OAM address and steps it, or while the
+// chip renders is taken for the chip's own dots (PpuState::oamWriteLag); $2007 takes a
+// write through the chip's address space at `v`, which the chip makes on its own dots
+// and steps `v` with (PpuDataAccess), or while the chip renders lands nothing and steps
+// `v` as the fetches do; a write to $2002 loads the bus and nothing else.
 void ppuWrite(PpuState& state, std::uint8_t port, std::uint8_t value, const PpuInputs& inputs);
 
 // A CPU read of port `port`. $2002 answers the vertical-blank flag in bit 7, the sprite 0
@@ -103,7 +115,8 @@ void ppuWrite(PpuState& state, std::uint8_t port, std::uint8_t value, const PpuI
 // chip's OAM bus while the chip renders; $2007 answers the read buffer, or a palette
 // entry at once under the bus's top two bits, and takes a read through the chip's
 // address space at `v`, which the chip makes on its own dots, refilling the buffer and
-// stepping `v` (PpuDataAccess); every other port answers the I/O bus as it stands.
+// stepping `v` (PpuDataAccess), or while the chip renders makes no access and steps `v`'s
+// coarse X and Y together; every other port answers the I/O bus as it stands.
 [[nodiscard]] std::uint8_t ppuRead(PpuState& state, std::uint8_t port, const PpuInputs& inputs);
 
 // What a read of port `port` would answer, with nothing moved: the flag, the toggle,
@@ -148,24 +161,42 @@ void ppuWrite(PpuState& state, std::uint8_t port, std::uint8_t value, const PpuI
 // the warm-up, or writes the byte there, a palette entry taking it with no strobe to
 // the board, and steps `v`. On a dot that makes no access, the lines take `v` as it
 // stands and the board is presented the new address when they change; the accesses are
-// a fetch's two dots, dot 0 of scanlines 0-240 and a $2007 access's two.
+// a fetch's two dots, dot 0 of scanlines 0-240 and a $2007 access's two. While the chip
+// renders a $2007 access makes no dots of its own: on its strobe dot `v` steps coarse X
+// and Y together, a step the dot makes itself not made twice, and the buffer and the
+// board are untouched.
+//
+// Lands the writes on their way (PpuState's lag counts): a $2006 second write's load of
+// `v` on its third dot, after the dot's own moves of `v`, a component the dot stepped
+// becoming in `v` and `t` the AND of the step's result and `t`'s; a $2004 write taken
+// while the chip renders on its third dot, the byte on the OAM bus written at the OAM
+// address where the dot reads OAM, with the step the evaluation would make; and the
+// switch of the chip's address into OAM a write turning rendering off makes, on the
+// first or second dot after the access by the alignment, copying the pointer's row over
+// the OAM address's row where the dot accesses secondary OAM. On the pre-render line's
+// dot 0 with rendering enabled copies the OAM address's row over the pointer's. Counts
+// each row of OAM a dot closer to its decay, recharging the row the evaluation reads and,
+// while the chip is not rendering, the row at the OAM address.
 //
 // Resolves the picture's position for the dot on dots 4-259 of scanlines 0-239, and
 // stores it when `inputs` carries the picture: position x of line y on dot x + 4 of
 // scanline y. With rendering enabled its value is the multiplexer's pixel, selected two
 // dots earlier, or the backdrop, palette entry 0, where that pixel is transparent; with
 // rendering disabled the backdrop, or the entry the low 14 bits of `v` name while they
-// are in $3F00-$3FFF; each under greyscale and the emphasis bits as $2001 stands on that
-// dot. Counts each bit of the I/O bus a dot closer to its decay, and answers what the
-// dot was (PpuDotEvent).
+// are in $3F00-$3FFF; each under greyscale as $2001 stood two dots before and the
+// emphasis bits as they stood three before, the choice itself as the rendering bits
+// stood four or five before (PpuState: the picture's readers). Counts each bit of the I/O
+// bus a dot closer to its decay, and answers what the dot was (PpuDotEvent).
 //
 // NESdev wiki, "NMI", Operation; "PPU frame timing", Even/Odd Frames and VBL Flag
 // Timing; "PPU power up state"; "PPU registers", PPUMASK, PPUSTATUS and OAMADDR; "PPU
 // rendering", Drawing overview, Rendering disabled, Line-by-line timing and PPU address
 // bus contents, and its frame timing diagram with its notes; "PPU scrolling", Register
-// controls and Wrapping around; "PPU palettes", Backdrop override; "PPU OAM"; "PPU
-// sprite evaluation"; "PPU sprite priority"; "PPU pinout", Signal descriptions; Visual
-// 2C02.
+// controls, Wrapping around, $2006 second write and $2007 reads and writes; "PPU
+// palettes", Backdrop override; "PPU OAM", Dynamic RAM decay; "PPU sprite evaluation";
+// "PPU sprite priority"; "PPU pinout", Signal descriptions; "Errata", OAM and PPU-internal
+// bus conflicts; blargg's nmi_sync demo and Fiskbit's oam_flicker_test, their readmes;
+// Visual 2C02.
 PpuDotEvent ppuTickDot(PpuState& state, bool statusRead, const PpuInputs& inputs);
 
 // The chip's NMI output, true while it is pulled low: the vertical-blank flag set and
@@ -180,9 +211,11 @@ cartridge, for the chip's address space; the CHR RAM the board writes; the dots 
 bus holds its charge after an access drives it, from the machine's config, 0 holding it for
 ever; the picture's storage, `kPictureDots` entries the chip writes each dot's value into as it
 resolves the dot, or empty, with which the chip resolves every dot, stores none, and runs exactly
-as it does with the storage ([The picture](#the-picture)); and the master cycle of the dot under
+as it does with the storage ([The picture](#the-picture)); the master cycle of the dot under
 way that a CPU access to a port falls on, 0 to 3, which the machine takes from its alignment and
-a bare chip's caller leaves at 1 ([The pins](#the-pins)).
+a bare chip's caller leaves at 1 ([The pins](#the-pins)); and the dots a row of OAM holds its
+bytes after the chip last accessed it, from the machine's config, 0 holding them for ever
+([OAM's decay](#oams-decay)).
 
 ```cpp
 struct PpuInputs {
@@ -192,6 +225,7 @@ struct PpuInputs {
   std::uint32_t busDecayDots;
   std::span<std::uint16_t> picture{};
   std::uint8_t accessCycle = 1;
+  std::uint32_t oamDecayDots = 0;
 };
 ```
 
@@ -311,6 +345,29 @@ struct PpuState {
   // the dot).
   std::uint8_t maskBefore = 0;
   std::uint8_t maskLag = 0;
+  // The picture reads $2001 behind the counter. Greyscale reaches it from the second dot
+  // after a write's access and the emphasis bits from the third; the rendering bits,
+  // which choose between the multiplexer's pixel and the backdrop or `v`'s entry, reach
+  // it from the fourth dot when the write disables rendering and the fifth when it
+  // enables it, each a dot later under the alignments PpuInputs names. While a count
+  // runs, its reader takes the bits as they stood before the write (blargg's nmi_sync
+  // demo: its greyscale line begins at x = 80 and x = 81 on alternate frames; Visual
+  // 2C02: the rendering signal changes as the port select rises and gates the pixel in
+  // the second half of its dot, and the emphasis output follows its register by three
+  // dots).
+  std::uint8_t greyBefore = 0;
+  std::uint8_t greyLag = 0;
+  std::uint8_t emphasisBefore = 0;
+  std::uint8_t emphasisLag = 0;
+  std::uint8_t pictureMaskBefore = 0;
+  std::uint8_t pictureMaskLag = 0;
+  // The pixel's selection reads $2001 bits 4-1, the two layers and their left columns,
+  // from the second dot after a write's access, and the third under alignment 1; while the
+  // count runs it takes the bits as they stood before the write (Visual 2C02: a layer
+  // switched alone leaves or returns to the picture at the position whose number is the
+  // write's dot, one later under alignment 1).
+  std::uint8_t layerBefore = 0;
+  std::uint8_t layerLag = 0;
   // The vertical-blank flag, bit 7 of $2002: set at dot 1 of scanline 241, cleared at
   // dot 1 of scanline 261 and by a read of $2002 (NESdev wiki, "NMI", Operation). At
   // power-on it is what the config says.
@@ -328,6 +385,32 @@ struct PpuState {
   // at 0 on each of dots 257-320 of scanlines 0-239 and 261 (NESdev wiki, "PPU
   // registers", OAMADDR with its Values during rendering, and OAMDATA).
   std::uint8_t oamAddr = 0;
+  // A write to $2004 taken while the chip renders, on its way to OAM: the dots to its
+  // landing, three after the access and four under the alignment PpuInputs names, 0 for
+  // none. Where it lands on a dot the chip reads OAM on, the byte on the OAM bus is
+  // written at the OAM address in place of the read and the address steps as the
+  // evaluation would step it, one byte inside a sprite's copy and a sprite otherwise; on
+  // a dot the chip reads secondary OAM on, nothing changes; on dots 321-340 and the
+  // pre-render line's dots 1-256 the address steps a sprite and no byte is written (NESdev
+  // wiki, "PPU registers", OAMDATA: a write during rendering bumps the address; Visual
+  // 2C02: the byte written and the dot).
+  std::uint8_t oamWriteLag = 0;
+  // A write to $2001 that turns rendering off on a picture line or the pre-render line,
+  // on its way to the chip's address into OAM: the dots to the switch, 0 for none, and
+  // the master cycle of the dot the write's access fell on. The chip addresses OAM
+  // through the secondary pointer on the dots it reads or writes secondary OAM and
+  // through the OAM address otherwise; the switch back to the OAM address lands as the
+  // first dot after the write's access ends under alignment 0 and as the second ends
+  // under alignment 1, and where that dot accesses secondary OAM the pointer's row is
+  // copied over the OAM address's row; under alignments 2 and 3 it lands inside the
+  // second dot and no row changes. The switch also ends the evaluation's step on the
+  // second dot, and under alignments 1, 2 and 3 steps the OAM address or the pointer by
+  // one more, except that under alignment 1 a write on an odd dot steps nothing and
+  // under alignment 0 a write on an odd dot makes the first dot's step a step of one
+  // (NESdev wiki, "Errata", OAM: the OAM1ADDR row corrupted on some alignments; Visual
+  // 2C02: the alignments, the dots and the rows).
+  std::uint8_t oamSwitchLag = 0;
+  std::uint8_t oamSwitchCycle = 0;
   // The scroll file (NESdev wiki, "PPU scrolling", PPU internal registers): the current
   // address `v` and the temporary address `t`, 15 bits each, the fine X scroll `x`,
   // 3 bits, and the write toggle `w`, which says whether the next write to $2005 or
@@ -337,6 +420,14 @@ struct PpuState {
   std::uint16_t t = 0;
   std::uint8_t x = 0;
   bool w = false;
+  // A $2006 second write's load of `v` from `t` on its way: the dots still to pass before
+  // it, 0 for none. The load falls on the third dot after the write's access, after that
+  // dot's own moves of `v`; where the dot steps coarse X or Y, the stepped component of
+  // both `v` and `t` becomes the AND of the step's result and `t`'s, and where the dot
+  // copies from `t`, `v` takes the whole of `t` (NESdev wiki, "PPU scrolling", $2006
+  // second write; "Errata", PPU-internal bus conflicts; Visual 2C02: the load in the dot
+  // after the port select rises).
+  std::uint8_t addressLoadLag = 0;
   // The byte the next read of $2007 answers, loaded on the strobe dot of the read before
   // it (NESdev wiki, "PPU registers", The PPUDATA read buffer).
   std::uint8_t readBuffer = 0;
@@ -381,6 +472,14 @@ struct PpuState {
   // answers those five with bits 4-2 clear (NESdev wiki, "PPU OAM", Byte 2 -
   // Attributes).
   std::array<std::uint8_t, 256> oam{};
+  // For each eight-byte row of OAM, the dots left before its bytes decay to 0: reloaded
+  // by every access to the row, from the count the machine was built with, and 0 once
+  // the row has decayed or when the count is 0, which holds every row for ever. The chip
+  // accesses a row as the evaluation reads it, every row once a line while it renders,
+  // and the row at the OAM address on every dot while it does not; a read or write of
+  // $2004 accesses the row at the address (NESdev wiki, "PPU OAM", Dynamic RAM decay;
+  // "Errata", OAM: the row at OAMADDR persists because the chip accesses it every dot).
+  std::array<std::uint32_t, 32> oamRowDecay{};
   // What the chip keeps of the tile it is fetching, each from its read until the next
   // read of its kind: the nametable byte, which names the tile; the two bits of the
   // attribute byte that are the tile's palette, selected as the byte is read by bit 1
@@ -427,9 +526,13 @@ struct PpuState {
   std::array<PpuDataAccess, 2> dataAccess{};
   // Secondary OAM, the 32 bytes a line's evaluation fills with the next line's sprites,
   // four bytes each in OAM's order, cleared to $FF on dots 1-64 and read into the output
-  // units on dots 257-320. `secondaryAddress` is the byte the next copied byte goes to,
-  // 32 once eight sprites are found and the writes stop (NESdev wiki, "PPU OAM",
-  // Internal operation; "PPU sprite evaluation", Details).
+  // units on dots 257-320. `secondaryAddress` is the chip's pointer into it: the byte the
+  // clear writes next on dots 1-64, the byte the next copied byte goes to on dots 65-256,
+  // 32 once eight sprites are found and the writes stop, the byte the slot reads reach on
+  // dots 257-320 and 0 from dot 321; it keeps its value while rendering is disabled, and
+  // names the row of OAM the pre-render line's dot 0 copies into (NESdev wiki, "PPU OAM",
+  // Internal operation; "PPU sprite evaluation", Details; "Errata", OAM: the OAM1ADDR row
+  // copied to the OAM2ADDR row on pre-render dot 0; Visual 2C02).
   std::array<std::uint8_t, 32> secondaryOam{};
   std::uint8_t secondaryAddress = 0;
   // The byte on the chip's OAM bus: what its last access to OAM or secondary OAM read,
@@ -465,10 +568,14 @@ inline constexpr std::uint16_t kDotsPerScanline = 341;
 inline constexpr std::uint16_t kScanlinesPerFrame = 262;
 ```
 
-`ctrl` and `mask` are `$2000` and `$2001` as last written, and `maskBefore` and `maskLag` carry a
-`$2001` write to the frame counter; `v`, `t`, `x` and `w` are the scroll file the "PPU scrolling"
-page names; the I/O bus and its eight decay counts, the warm-up window, the counter's dot, scanline
-and parity, and the three memories follow; the fetch latches, the shift registers and the two pixels
+`ctrl` and `mask` are `$2000` and `$2001` as last written, `maskBefore` and `maskLag` carry a
+`$2001` write to the frame counter and the six fields after them carry it to the picture's readers
+and the pixel's selection; `oamWriteLag` carries a `$2004` write to OAM, and `oamSwitchLag` with
+`oamSwitchCycle` a write turning rendering off to the chip's address into OAM; `v`, `t`, `x` and
+`w` are the scroll file the "PPU scrolling" page names, and `addressLoadLag` carries a second
+`$2006` write to `v`; the I/O bus and its eight decay counts, the warm-up window, the counter's
+dot, scanline and parity, and the three memories follow, OAM with its rows' decay counts; the
+fetch latches, the shift registers and the two pixels
 on their way to the picture are [the background's](#the-background); the address lines with the
 console's latch and the `$2007` accesses on their way are [the pins'](#the-pins); and secondary OAM
 with the evaluation's place, the OAM bus, the two sprite 0 marks and the output units are [the
@@ -483,13 +590,13 @@ bits. Every write loads the I/O bus whole, and every read of a write-only port a
 | Port | A write | A read answers | The read's side effects |
 |---|---|---|---|
 | `$2000` | `ctrl`, and bits 1–0 into bits 11–10 of `t`; ignored in the warm-up | the bus | none |
-| `$2001` | `mask`, which the frame counter reads from the write's third dot; ignored in the warm-up | the bus | none |
+| `$2001` | `mask`, which the frame counter reads from the write's third dot and the picture from its second to sixth, reader by reader; ignored in the warm-up | the bus | none |
 | `$2002` | the bus and nothing more | the vertical-blank flag in bit 7, the sprite 0 hit flag in bit 6 and the sprite overflow flag in bit 5 over the bus's low five bits | the vertical-blank flag and the toggle cleared; bits 7–5 of the bus driven |
 | `$2003` | the OAM address | the bus | none |
-| `$2004` | the OAM byte at the address, which then steps | the OAM byte at the address, a sprite's byte 2 with bits 4–2 clear, or the byte on the chip's OAM bus while it renders | the bus driven whole; the address unmoved |
+| `$2004` | the OAM byte at the address, which then steps; while the chip renders, taken for the chip's own dots | the OAM byte at the address, a sprite's byte 2 with bits 4–2 clear, or the byte on the chip's OAM bus while it renders | the bus driven whole; the address unmoved |
 | `$2005` | the first write coarse X into `t` and fine X into `x`, the second fine Y and coarse Y into `t`; the toggle flips; ignored in the warm-up | the bus | none |
-| `$2006` | the first write bits 13–8 of `t` with bit 14 cleared, the second its low byte and then the whole of `t` into `v`; the toggle flips; ignored in the warm-up | the bus | none |
-| `$2007` | the byte through the chip's address space at `v`, then `v` steps by 1 or 32, on the fifth dot after the access | the read buffer, or a palette entry at once under the bus's top two bits | the bus driven; the buffer refilled from `v` and `v` stepped on the fifth dot after the access |
+| `$2006` | the first write bits 13–8 of `t` with bit 14 cleared, the second its low byte and then, on the third dot after the access, the whole of `t` into `v`; the toggle flips; ignored in the warm-up | the bus | none |
+| `$2007` | the byte through the chip's address space at `v`, then `v` steps by 1 or 32, on the fifth dot after the access; while the chip renders nothing lands and `v` steps coarse X and Y together | the read buffer, or a palette entry at once under the bus's top two bits | the bus driven; the buffer refilled from `v` and `v` stepped on the fifth dot after the access, or while the chip renders the buffer kept and `v` stepped as a write's |
 
 (NESdev wiki, "PPU registers", MMIO registers, PPUCTRL, PPUMASK, PPUSTATUS, OAMADDR, OAMDATA,
 PPUSCROLL, PPUADDR, PPUDATA; "PPU scrolling", Register controls; "PPU OAM", Byte 2 - Attributes;
@@ -511,7 +618,8 @@ chip.warmingUp = false;  // the window after power-on, in which four ports ignor
 const neasant::PpuInputs inputs{board, cartridge, chrRam, 115200u};
 
 neasant::ppuWrite(chip, 6, 0x21, inputs);  // $2006: the address's high byte
-neasant::ppuWrite(chip, 6, 0x08, inputs);  // its low byte: v is now $2108
+neasant::ppuWrite(chip, 6, 0x08, inputs);  // its low byte: t is $2108, and v takes it on the third dot
+for (int dot = 0; dot < 3; ++dot) neasant::ppuTickDot(chip, false, inputs);  // v is now $2108
 neasant::ppuWrite(chip, 7, 0x5A, inputs);  // $2007: the chip takes a write to $2108
 for (int dot = 0; dot < 5; ++dot) neasant::ppuTickDot(chip, false, inputs);  // its five dots
 // chip.v == 0x2109: stepped on the fifth dot, where the byte landed
@@ -574,7 +682,9 @@ const std::uint8_t status = neasant::ppuRead(chip, 2, inputs);
 there and does not step it. While the chip renders, on scanlines 0–239 and 261 with rendering
 enabled, a read answers the byte on the chip's OAM bus instead, what its own access to OAM or
 secondary OAM last read, and the OAM address is the evaluation's pointer, held at 0 on dots 257–320,
-as [the evaluation](#the-evaluation) describes (NESdev wiki, "PPU registers", OAMADDR and OAMDATA).
+as [the evaluation](#the-evaluation) describes, and a write is taken for the chip's own dots
+([$2004 while the chip renders](#2004-while-the-chip-renders)) (NESdev wiki, "PPU registers",
+OAMADDR and OAMDATA).
 
 ```cpp
 neasant::ppuWrite(chip, 3, 0x10, inputs);
@@ -607,10 +717,12 @@ puts the value's high five bits into bits 4–0 of `t`, the coarse X scroll, and
 into `x`, the fine X scroll; the second puts the low three bits into bits 14–12 of `t`, the fine Y
 scroll, and the high five into bits 9–5, the coarse Y scroll. The first `$2006` write puts the
 value's low six bits into bits 13–8 of `t` and clears bit 14; the second puts the value into `t`'s
-low byte and then copies the whole of `t` into `v`. Each write keeps the bits of `t` it does not
+low byte and then copies the whole of `t` into `v` on the third dot after the write's access
+([The second $2006 write](#the-second-2006-write)). Each write keeps the bits of `t` it does not
 name (NESdev wiki, "PPU scrolling", Register controls and Summary). The page's worked sequence:
 
 ```cpp
+neasant::ppuWrite(chip, 1, 0x00, inputs);  // rendering off: the dots below move nothing but the load
 neasant::ppuWrite(chip, 0, 0x00, inputs);
 const std::uint8_t cleared = neasant::ppuRead(chip, 2, inputs);  // $2002: the toggle clears
 neasant::ppuWrite(chip, 5, 0x7D, inputs);  // $2005 first: coarse X 15, fine X 5
@@ -619,8 +731,10 @@ neasant::ppuWrite(chip, 5, 0x5E, inputs);  // second: coarse Y 11, fine Y 6
 // chip.t == 0x616F, chip.w == false and chip.v == 0x2109: nothing reaches v yet
 neasant::ppuWrite(chip, 6, 0x3D, inputs);  // $2006 first: bits 13-8, with bit 14 cleared
 // chip.t == 0x3D6F and chip.w == true
-neasant::ppuWrite(chip, 6, 0xF0, inputs);  // second: the low byte, then the whole of t into v
-// chip.t == 0x3DF0, chip.v == 0x3DF0, chip.w == false and chip.x == 5
+neasant::ppuWrite(chip, 6, 0xF0, inputs);  // second: the low byte; the load of v is on its way
+// chip.t == 0x3DF0, chip.v == 0x2109, chip.w == false and chip.x == 5
+for (int dot = 0; dot < 3; ++dot) neasant::ppuTickDot(chip, false, inputs);
+// chip.v == 0x3DF0: the whole of t, on the third dot after the write's access
 ```
 
 ### $2007
@@ -635,15 +749,16 @@ nametable RAM ([The address space](#the-address-space)). A read answers the read
 stands at the access, so a read lags one access behind the address. A palette address is the
 exception, answered at once under the bus's top two bits while the read underneath fills the
 buffer on the fifth dot (NESdev wiki, "PPU registers", PPUDATA, The PPUDATA read buffer and
-Reading palette RAM; Visual 2C02).
+Reading palette RAM; Visual 2C02). While the chip renders an access makes no dots of its own and
+steps `v` as the fetches do ([$2007 while the chip renders](#2007-while-the-chip-renders)).
 
 ```cpp
-neasant::ppuWrite(chip, 1, 0x00, inputs);  // rendering off: the dots below make no fetch
 cartridge.chrRom[0x10] = 0xA1;  // three CHR ROM bytes to read
 cartridge.chrRom[0x11] = 0xB2;
 cartridge.chrRom[0x12] = 0xC3;
 neasant::ppuWrite(chip, 6, 0x00, inputs);
-neasant::ppuWrite(chip, 6, 0x10, inputs);  // v is $0010
+neasant::ppuWrite(chip, 6, 0x10, inputs);
+for (int dot = 0; dot < 3; ++dot) neasant::ppuTickDot(chip, false, inputs);  // v is $0010
 const std::uint8_t stale = neasant::ppuRead(chip, 7, inputs);
 // stale == 0x00: the buffer as it stood; the chip holds the read
 // chip.dataAccess[0].kind == neasant::PpuDataAccessKind::Read and chip.readBuffer == 0x00
@@ -727,7 +842,8 @@ under NROM ([The pins](#the-pins)).
 
 ```cpp
 neasant::ppuWrite(chip, 6, 0x3F, inputs);
-neasant::ppuWrite(chip, 6, 0x10, inputs);  // v is $3F10
+neasant::ppuWrite(chip, 6, 0x10, inputs);
+for (int dot = 0; dot < 3; ++dot) neasant::ppuTickDot(chip, false, inputs);  // v is $3F10
 neasant::ppuWrite(chip, 7, 0x21, inputs);  // for entry 0: $3F10 is the storage of $3F00
 for (int dot = 0; dot < 5; ++dot) neasant::ppuTickDot(chip, false, inputs);
 // chip.palette[0x00] == 0x21 and chip.palette[0x10] == 0x00
@@ -735,6 +851,7 @@ chip.palette[0x05] = 0x2C;
 chip.ciram[0x705] = 0x77;  // the nametable byte underneath $3F05 under horizontal mirroring
 neasant::ppuWrite(chip, 6, 0x3F, inputs);
 neasant::ppuWrite(chip, 6, 0x05, inputs);
+for (int dot = 0; dot < 3; ++dot) neasant::ppuTickDot(chip, false, inputs);  // v is $3F05
 neasant::ppuWrite(chip, 2, 0xC3, inputs);  // the bus's top two bits set
 const std::uint8_t entry = neasant::ppuRead(chip, 7, inputs);
 // entry == 0xEC: the entry at once, under the bus's top two bits
@@ -778,9 +895,13 @@ neasant::PpuState lines;  // on the same `inputs`
 lines.warmingUp = false;
 lines.addressLatch = 0xEE;
 neasant::ppuWrite(lines, 6, 0x0A, inputs);
-neasant::ppuWrite(lines, 6, 0x5C, inputs);  // v is $0A5C
+neasant::ppuWrite(lines, 6, 0x5C, inputs);  // v takes $0A5C on the third dot
+for (int dot = 0; dot < 2; ++dot) neasant::ppuTickDot(lines, false, inputs);
+// lines.v == 0x0000 and lines.addressPins == 0x0000: nothing yet
 neasant::ppuTickDot(lines, false, inputs);
-// lines.addressPins == 0x0A5C and lines.addressLatch == 0xEE: the lines follow v; no ALE
+// lines.v == 0x0A5C, lines.addressPins == 0x0A5C and lines.addressLatch == 0xEE: the lines take
+//                                                                             v on the dot it
+//                                                                             loads; no ALE
 cartridge.chrRom[0x0A5C] = 0x99;
 const std::uint8_t held = neasant::ppuRead(lines, 7, inputs);  // on master cycle 1 of the dot
 // held == 0x00: the buffer as it stood
@@ -1090,21 +1211,24 @@ OAM on the odd dots of 65–256 and acting on the even dots. Its pointer is the 
 | Dots | What the chip does |
 |---|---|
 | 1–64 | clears secondary OAM: each odd dot reads $FF onto the OAM bus and each even dot writes it to the next byte; dot 1 clears the mark that says sprite 0 is on the next line |
-| 65 | begins the evaluation at the first free byte of secondary OAM; the chip being a 2C02G, if the OAM address is 8 or more the eight-byte row of OAM it is in is copied over OAM's first eight bytes |
+| 65 | begins the evaluation at the OAM address, the pointer back at the first byte of secondary OAM |
 | 65, 67, …, 255 | read the byte at the OAM address onto the OAM bus, a byte 2 as its five bits |
 | 66, 68, …, 256 | act on the byte read: a Y goes to the free byte of secondary OAM, and in range, the line less Y a row of the sprite, its sprite's three other bytes follow it on the next three pairs of dots and the free byte moves on; out of range, the pointer moves to the next sprite. The first sprite looked at, in range, marks sprite 0 for the next line |
 | after the eighth sprite found | the writes stop: a Y in range sets the overflow flag and three more bytes are read; a Y out of range moves the pointer to the next sprite and to the next byte at once, so the search reads the sprites' bytes diagonally, byte 1 of the next, byte 2 of the one after, round the four |
 | after sprite 63, or after the ninth sprite's three bytes | the evaluation is done: each remaining pair reads a Y and moves the pointer a sprite, copying nothing |
 
 The free byte after the last sprite copied holds the last Y the search read, sprite 63's, and
-the bytes after it the clear's $FF. The comparison is against the line's number, so a sprite
-below the line is never in range, nor one at Y = $FF, and a sprite's height is 8 or 16 rows as
-`$2000` bit 5 stands on the dot of the comparison. The flag the ninth sprite sets, bit 5 of
-`$2002`, stands until dot 1 of scanline 261 (NESdev wiki, "PPU sprite evaluation", Details, its
+the bytes after it the clear's $FF. The pointer, `secondaryAddress`, counts the clear's writes to
+32 and the evaluation's copies, the slot reads of dots 257–320 step it through their bytes, and
+the row of OAM it names is the one the pre-render line's dot 0 copies into ([Rendering turned
+off, and the rows of OAM](#rendering-turned-off-and-the-rows-of-oam)). The comparison is against
+the line's number, so a sprite below the line is never in range, nor one at Y = $FF, and a
+sprite's height is 8 or 16 rows as `$2000` bit 5 stands on the dot of the comparison. The flag
+the ninth sprite sets, bit 5 of `$2002`, stands until dot 1 of scanline 261 (NESdev wiki, "PPU sprite evaluation", Details, its
 numbered steps, Sprite overflow bug and Notes; "PPU OAM", Byte 0 - Y position and Internal
 operation; "PPU registers", OAMADDR, Values during rendering and OAMADDR precautions, and
 PPUSTATUS, Sprite overflow flag; Brad Taylor's NTSC 2C02 technical reference, In-range object
-evaluation).
+evaluation; Visual 2C02: the search past sprite 63 copies nothing).
 
 ```cpp
 std::vector<std::uint8_t> image = programImage({});
@@ -1266,10 +1390,14 @@ rendering enabled a position is the palette entry the multiplexer's pixel addres
 background's or a sprite's, selected two dots earlier, and a transparent pixel addresses the
 backdrop, palette entry 0. With rendering disabled a position is the backdrop, or, while the low 14
 bits of `v` are in `$3F00`–`$3FFF`, the entry they name through the palette's aliases. The entry is
-taken under greyscale, and `$2001`'s emphasis bits ride above it. The chip reads `v`, the palette
-and `$2001` on the dot it resolves a position, so a write that lands between two dots shows from the
-next position (NESdev wiki, "PPU rendering", Drawing overview, Rendering disabled and Cycles 1-256,
-and its frame timing diagram's notes; "PPU palettes", Backdrop override; "PPU registers", PPUMASK).
+taken under greyscale, and `$2001`'s emphasis bits ride above it. The chip reads `v` and the palette
+on the dot it resolves a position, so an entry changed between two dots shows from the next
+position, and reads `$2001` behind the counter, greyscale from the second dot after a write's
+access, the emphasis bits from the third and the rendering bits' choice from the fourth or fifth
+([$2001 and the picture](#2001-and-the-picture)) (NESdev wiki, "PPU rendering", Drawing overview,
+Rendering disabled and Cycles 1-256, and its frame timing diagram's notes; "PPU palettes",
+Backdrop override; "PPU registers", PPUMASK; Visual 2C02: the video output driven for position x
+on dot x + 4).
 
 The picture's storage is the caller's, `PpuInputs::picture`: `kPictureDots` entries, 256 × 240,
 row-major from the top line. The chip writes entry `y * 256 + x` when the span holds it and
@@ -1321,6 +1449,317 @@ inline constexpr std::size_t kPictureDots = 61440;
 
 [[nodiscard]] constexpr std::uint8_t dotEntry(std::uint16_t dot) noexcept;
 [[nodiscard]] constexpr std::uint8_t dotEmphasis(std::uint16_t dot) noexcept;
+```
+
+## The ports while the chip renders
+
+A write lands on the chip's own dots, not in the CPU's cycle. While the chip renders, on
+scanlines 0–239 and 261 with rendering enabled, four ports reach into the work under way: a
+`$2001` write reaches the picture's readers over two to six dots, a `$2006` second write loads
+`v` on its third dot and meets the dot's own move of `v`, a `$2007` access makes no access of its
+own and steps `v` as the fetches do, and a `$2004` write lands on its third dot as the byte on the
+chip's OAM bus. A write that turns rendering off switches the chip's address into OAM, and a row
+of OAM can be copied as it does. The master cycle of the dot a CPU access falls on is
+`PpuInputs::accessCycle`, 1, 0, 3 and 2 under alignments 0 to 3 ([The pins](#the-pins)); where a
+landing is a dot later under an alignment, the write's access fell late in its dot. The examples
+in this section share one helper, a chip drawing tile 0 everywhere, opaque, as palette 0's entry
+3, run from a line's dot 0 to the dot named so the fetches and the evaluation stand as the line
+has them there:
+
+```cpp
+// A chip rendering, every sprite below the picture, at dot `dot` of scanline `scanline`.
+neasant::PpuState rendering(std::uint16_t scanline, std::uint16_t dot,
+                            const neasant::PpuInputs& inputs) {
+  neasant::PpuState chip;
+  chip.warmingUp = false;
+  chip.mask = 0x1E;
+  chip.oam.fill(0xF8);
+  chip.palette[0] = 0x0F;
+  chip.palette[1] = 0x01;
+  chip.palette[2] = 0x02;
+  chip.palette[3] = 0x03;
+  chip.scanline = scanline == 0 ? 261 : scanline - 1;
+  chip.dot = 340;
+  neasant::ppuTickDot(chip, false, inputs);  // dot 0 of `scanline`
+  while (chip.dot != dot) neasant::ppuTickDot(chip, false, inputs);
+  return chip;
+}
+
+// OAM holding a row pattern: sprite n is Y $F0, tile n, attribute n and X 8n, so every
+// eight-byte row is its own.
+void rowPattern(neasant::PpuState& chip) {
+  for (std::size_t n = 0; n < 64; ++n) {
+    chip.oam[4 * n] = 0xF0;
+    chip.oam[4 * n + 1] = static_cast<std::uint8_t>(n);
+    chip.oam[4 * n + 2] = static_cast<std::uint8_t>(n);
+    chip.oam[4 * n + 3] = static_cast<std::uint8_t>(8 * n);
+  }
+}
+```
+
+```cpp
+std::vector<std::uint8_t> image = programImage({});
+neasant::Cartridge cartridge = neasant::makeCartridge(image);
+neasant::Board board = neasant::boardFor(cartridge);
+std::vector<std::uint8_t> chrRam(cartridge.chrRamBytes);
+for (std::size_t byte = 0; byte < 16; ++byte) cartridge.chrRom[byte] = 0xFF;  // tile 0: pixels of 3
+const neasant::PpuInputs inputs{board, cartridge, chrRam, 115200u};  // no picture held
+```
+
+### $2001 and the picture
+
+The picture reads `$2001` behind the counter, each reader on its own dot after the write's
+access: greyscale from the second dot, the emphasis bits from the third, the two layers' bits
+and their left-column bits from the second, and the rendering bits' choice between the
+multiplexer's pixel and the backdrop or `v`'s entry from the fourth when the write turns
+rendering off and the fifth when it turns rendering on. Under alignment 1 the layers' bits and
+the choice when turning off are read a dot later, and under alignments 1, 2 and 3 the choice
+when turning on is. So a write turning rendering off on dot `d` under alignment 0 shows the
+backdrop from position `d`, and a write turning it on shows the pixel from position `d + 1`, the
+shift registers holding what they held when rendering stopped. While a reader's count runs it
+takes the bits as they stood before the write (`greyBefore`, `emphasisBefore`,
+`pictureMaskBefore` and `layerBefore`, each with its count). The frame counter, the fetches, the
+evaluation and the units read the register from the third dot, as [the odd-frame
+skip](#the-odd-frame-skip) describes (blargg's `nmi_sync` demo and its readme: the greyscale line
+begins at x = 80 on one frame and x = 81 on the next; Fiskbit's `oam_flicker_test` readme:
+rendering turned off is delayed by a couple of dots and greyscale is not; Visual 2C02: the
+rendering signal changes as the port select rises and gates the pixel in the second half of its
+dot, the emphasis output follows its register by three dots, and a layer switched alone leaves
+the picture at the position numbered by the write's dot).
+
+| The reader of `$2001` | Reads a write from | A dot later under |
+|---|---|---|
+| greyscale, bit 0 | the second dot after the access | no alignment |
+| the emphasis bits, 7–5 | the third | no alignment |
+| the layers and their left columns, bits 4–1 | the second | alignment 1 |
+| the rendering bits, turning rendering off | the fourth | alignment 1 |
+| the rendering bits, turning rendering on | the fifth | alignments 1, 2 and 3 |
+| the frame counter, the fetches, the evaluation and the units | the third | no alignment |
+
+```cpp
+std::vector<std::uint16_t> greyPicture(neasant::kPictureDots, 0xFFFF);
+const neasant::PpuInputs greyHeld{board, cartridge, chrRam, 115200u, greyPicture};
+neasant::PpuState grey = rendering(0, 100, greyHeld);
+// greyPicture[96] == 0x03: the tile's pixel, resolved on dot 100
+neasant::ppuWrite(grey, 1, 0x1F, greyHeld);  // greyscale on, on master cycle 1 of dot 100
+neasant::ppuTickDot(grey, false, greyHeld);
+// greyPicture[97] == 0x03: the first dot after the access reads the bits before the write
+neasant::ppuTickDot(grey, false, greyHeld);
+// greyPicture[98] == 0x00: the second reads greyscale, $03 & $30
+
+std::vector<std::uint16_t> offPicture(neasant::kPictureDots, 0xFFFF);
+const neasant::PpuInputs offHeld{board, cartridge, chrRam, 115200u, offPicture};
+neasant::PpuState off = rendering(0, 100, offHeld);
+neasant::ppuWrite(off, 1, 0x00, offHeld);  // rendering off
+for (int dot = 0; dot < 3; ++dot) neasant::ppuTickDot(off, false, offHeld);
+// offPicture[99] == 0x03: the pixel still, through the third dot
+neasant::ppuTickDot(off, false, offHeld);
+// offPicture[100] == 0x0F: the backdrop from the fourth, position 100 for a write on dot 100
+
+std::vector<std::uint16_t> latePicture(neasant::kPictureDots, 0xFFFF);
+const neasant::PpuInputs lateHeld{board, cartridge, chrRam, 115200u, latePicture, 0};
+//                                                      the access on master cycle 0: alignment 1
+neasant::PpuState late = rendering(0, 100, lateHeld);
+neasant::ppuWrite(late, 1, 0x00, lateHeld);
+for (int dot = 0; dot < 4; ++dot) neasant::ppuTickDot(late, false, lateHeld);
+// latePicture[100] == 0x03: the pixel still, through the fourth dot
+neasant::ppuTickDot(late, false, lateHeld);
+// latePicture[101] == 0x0F: the backdrop from the fifth
+```
+
+### The second $2006 write
+
+The second write loads `v` from `t` on the third dot after its access, after that dot's own
+moves of `v`, and `addressLoadLag` counts the dots. Outside rendering nothing else moves, and `v`
+holds `t` from that dot. While the chip renders the load meets the dot's work: on a dot that
+steps coarse X, every eighth from 8 to 256 and dots 328 and 336, the horizontal component of both
+`v` and `t`, bits 10 and 4–0, becomes the AND of the step's result and `t`'s, and on dot 256,
+which steps Y as well, the vertical component, bits 14–11 and 9–5, likewise; on dot 257 and on
+dots 280–304 of the pre-render line, which copy from `t`, `v` takes the whole of `t` (NESdev wiki,
+"PPU scrolling", $2006 second write: `v` loaded 1 to 1.5 dots after the write completes;
+"Errata", PPU-internal bus conflicts: the incremented components of both `t` and `v` set to the
+bitwise AND of the two sources, the copy about 3 dots after the register write begins; Visual
+2C02: the load in the second half of the dot after the port select rises).
+
+```cpp
+neasant::PpuState load = rendering(0, 101, inputs);
+// load.v == 0x000C: twelve steps of coarse X, dots 8 to 96
+neasant::ppuWrite(load, 6, 0x24, inputs);
+neasant::ppuWrite(load, 6, 0xA3, inputs);
+// load.t == 0x24A3, load.v == 0x000C and load.addressLoadLag == 3
+for (int dot = 0; dot < 2; ++dot) neasant::ppuTickDot(load, false, inputs);
+// load.v == 0x000C: the second dot after the access, dot 103
+neasant::ppuTickDot(load, false, inputs);
+// load.v == 0x20A1 and load.t == 0x20A1: dot 104 steps coarse X to 13, then the load lands,
+//                                        and the horizontal bits are $0403 & $000D in both
+```
+
+### $2007 while the chip renders
+
+An access taken while the chip renders reaches `v` alone: it has no address dot and no strobe
+dot of its own, the lines stay the fetches', the board is presented nothing of it, and the read
+buffer stands, so a read answers the buffer as it stood and refills nothing. On the dot the strobe would fall, the
+fifth after the access, `v` steps coarse X and Y together, with their wrapping, whatever `$2000`
+bit 2 says; a step the dot makes itself is not made twice; and on dot 257 or dots 280–304 of the
+pre-render line the copied component becomes the AND of the step's result and `t`'s, as the
+second `$2006` write's does. A write lands nothing on the board or in the palette (NESdev wiki,
+"PPU scrolling", $2007 reads and writes; "Errata", PPU-internal bus conflicts; Visual 2C02: no
+address of the access's own on the lines and the buffer unchanged). What the console writes, and
+where, is [open](#what-remains-open).
+
+```cpp
+neasant::PpuState data = rendering(0, 100, inputs);
+data.readBuffer = 0x5A;
+const std::uint8_t stale = neasant::ppuRead(data, 7, inputs);
+// stale == 0x5A: the buffer as it stood
+for (int dot = 0; dot < 4; ++dot) neasant::ppuTickDot(data, false, inputs);
+// data.v == 0x000D: the fetch's own step of coarse X on dot 104
+// data.readBuffer == 0x5A
+neasant::ppuTickDot(data, false, inputs);
+// data.v == 0x100E: the fifth dot steps coarse X and fine Y together
+// data.readBuffer == 0x5A and data.dataAccess[0].kind == neasant::PpuDataAccessKind::None
+```
+
+### $2004 while the chip renders
+
+A write taken while the chip renders is taken for the chip's own dots and lands on the third
+after its access, the fourth under alignment 1, which `oamWriteLag` counts; a write outside
+rendering lands at once and steps the address by one. Where the landing dot is one the chip reads
+OAM on, an odd dot of 65–255, the byte on the OAM bus, what the dot before read, is written at
+the OAM address in place of the dot's read, and the address steps as the evaluation would have
+stepped it, one byte inside a sprite's copy and a sprite otherwise; on an odd dot of the clear,
+1–63, the clear's $FF is written at the address and the address steps a sprite; on dot 0, on an
+even dot and on dots 257–320, where the chip reads secondary OAM, nothing changes; on dots
+321–340, and on the pre-render line's dots 1–256, the address steps a sprite and no byte is
+written. A read while rendering
+answers the OAM bus, as [$2003 and $2004](#2003-and-2004) says (NESdev wiki, "PPU registers",
+OAMDATA: writes during rendering do not modify OAM but bump the address's high six bits; Visual
+2C02: the byte written and the dot).
+
+```cpp
+neasant::PpuState written = rendering(20, 70, inputs);
+written.oam[0x10] = 0xF1;
+// written.oamAddr == 0x0C: three sprites looked at, none in range
+neasant::ppuWrite(written, 4, 0x55, inputs);
+// written.oamWriteLag == 3 and written.oam[0x10] == 0xF1: the write is on its way
+for (int dot = 0; dot < 2; ++dot) neasant::ppuTickDot(written, false, inputs);
+// written.oamAddr == 0x10: dot 71 read sprite 3's Y, $F8, and dot 72 moved on a sprite
+neasant::ppuTickDot(written, false, inputs);
+// written.oam[0x10] == 0xF8 and written.oamAddr == 0x14: dot 73, the bus's byte at the address
+//                                                        in place of the read, the address up a
+//                                                        sprite
+neasant::ppuTickDot(written, false, inputs);
+// written.oamAddr == 0x18: dot 74 acts on the unchanged bus, out of range
+```
+
+### Rendering turned off, and the rows of OAM
+
+The chip addresses OAM through the secondary pointer on the dots it reads or writes secondary
+OAM, the even dots of 1–256 on a picture line, dots 257–320 and the reads of byte 0 on dots
+321–340 and 0, and through the OAM address on the other dots. A `$2001` write that turns
+rendering off on a picture line or the pre-render line switches the address back to the OAM
+address, and the switch lands as a dot ends: the first dot after the write's access under
+alignment 0, the second under alignment 1, and inside the second dot under alignments 2 and 3;
+`oamSwitchLag` counts the dots and `oamSwitchCycle` keeps the alignment's master cycle. Where
+the dot the switch lands on accesses secondary OAM, the row the pointer names is copied over the
+row the OAM address is in, eight bytes; under alignments 2 and 3 no row changes. The switch also
+takes the evaluation's or the clear's step away from the second dot after the access, and adds a
+step of one, to the pointer during the clear and the slot reads and to the OAM address during the
+evaluation: under alignments 2 and 3, under alignment 1 after a write on an even dot, and, under
+alignment 0 after a write on an odd dot, in place of the first dot's step. From there the address
+and the pointer keep their values until rendering runs again (NESdev wiki, "Errata", OAM: turning
+rendering off while the chip accesses secondary OAM corrupts the OAM1ADDR row on some alignments;
+"PPU sprite evaluation": rendering disabled before a line's evaluation completes corrupts the
+OAMADDR logic; Fiskbit's `oam_flicker_test` readme: one row of two tiles flickering on the
+following frame, and the OAM address retained from rendering, sometimes stepped by one; Visual
+2C02: the alignments, the dots and the rows). With OAM holding the row pattern above and the
+write on a line of the picture:
+
+| The write's dot | Alignment 0 | Alignment 1 | Alignments 2 and 3 |
+|---|---|---|---|
+| 30, in the clear | no row; the pointer 15 | row 0 takes row 15; the pointer 16 | no row; the pointer 16 |
+| 100, an even dot of the evaluation | no row; the address $48 | row 9 takes row 0; the address $49 | no row; the address $49 |
+| 101, an odd dot | row 9 takes row 0; the address $49 | no row; the address $4C | no row; the address $4D |
+| 280, in the slot reads | row 0 takes row 12; the pointer 13 | row 0 takes row 13; the pointer 14 | no row; the pointer 14 |
+| 330, after them | no row; the pointer 0 | no row; the pointer 0 | no row; the pointer 0 |
+
+```cpp
+const neasant::PpuInputs under1{board, cartridge, chrRam, 115200u, {}, 0};  // alignment 1
+neasant::PpuState rows = rendering(20, 100, under1);
+rowPattern(rows);
+// rows.oamAddr == 0x48 and rows.secondaryAddress == 0: eighteen sprites looked at by dot 100
+neasant::ppuWrite(rows, 1, 0x00, under1);  // rendering off, on master cycle 0 of dot 100
+for (int dot = 0; dot < 4; ++dot) neasant::ppuTickDot(rows, false, under1);
+// rows.oam[0x49] == 0x00 and rows.oam[0x4D] == 0x01: row 9, sprites 18 and 19, holds row 0's
+//                                                    bytes, copied as dot 102 ended
+// rows.oamAddr == 0x49: dot 102's step of a sprite not taken, and a step of one added
+neasant::PpuState kept = rendering(20, 100, inputs);  // the same write under alignment 0
+rowPattern(kept);
+neasant::ppuWrite(kept, 1, 0x00, inputs);
+for (int dot = 0; dot < 4; ++dot) neasant::ppuTickDot(kept, false, inputs);
+// kept.oam[0x49] == 0x12 and kept.oamAddr == 0x48: no row changes and no step is added
+```
+
+On the pre-render line's dot 0 with rendering enabled the chip's address into OAM goes the
+other way, from the OAM address to the pointer, and the row the OAM address is in is copied over
+the row the pointer names. After a frame rendered whole the pointer is 0 and the OAM address is
+0, so the copy changes nothing; after rendering was turned off inside a frame the pointer stands
+where it stopped, and an OAM address written in the vertical blank names the row copied, so an
+address of 8 or more with the pointer at 0 copies its row over OAM's first eight bytes (NESdev
+wiki, "Errata", OAM: the OAM1ADDR row copied to the OAM2ADDR row on pre-render dot 0 of the C, E,
+G and H chips; "PPU registers", OAMADDR precautions: the eight bytes at OAMADDR & $F8 copied to
+the first eight when the address is eight or more as rendering starts; "PPU sprite evaluation",
+Notes; Visual 2C02: the pointer's row).
+
+```cpp
+neasant::PpuState copy;
+copy.warmingUp = false;
+copy.mask = 0x1E;
+rowPattern(copy);
+copy.oamAddr = 0x43;  // in row 8, sprites 16 and 17
+copy.secondaryAddress = 5;
+copy.scanline = 260;
+copy.dot = 340;
+neasant::ppuTickDot(copy, false, inputs);
+// copy.scanline == 261 and copy.dot == 0
+// copy.oam[0x29] == 0x10, copy.oam[0x2B] == 0x80 and copy.oam[0x2D] == 0x11: row 5 holds row
+//                                                                             8's bytes
+// copy.oam[0x41] == 0x10: row 8 keeps its own
+```
+
+### OAM's decay
+
+Each eight-byte row of OAM is dynamic memory: an access to the row recharges it for the count
+the machine was built with, in dots, and a row whose count runs out loses its bytes, which read
+as 0. The chip accesses a row as the evaluation reads it, every row once a line while it renders,
+and the row at the OAM address on every dot while it does not; a read or write of `$2004`
+accesses the row at the address. The count is `NesConfig::ppuOamDecay` in master cycles, four to
+a dot, and 0, the default, holds every row for ever: the hardware's time is at least a vertical
+blank, about 1.3 ms, "but not much longer", varies with the console and its temperature, and
+leaves random bits. `oamRowDecay` holds each row's count and `PpuInputs::oamDecayDots` the count
+a row is recharged to; `ppuOamDecay()` reads the machine's back (NESdev wiki, "PPU OAM", Dynamic
+RAM decay; "Errata", OAM: only the row at OAMADDR persists, the chip accessing that address every
+dot; Fiskbit's `oam_flicker_test` readme: decay when rendering and OAM DMA are both off).
+
+```cpp
+const neasant::PpuInputs decaying{board, cartridge, chrRam, 115200u, {}, 1, 100};  // 100 dots
+neasant::PpuState idle;
+idle.warmingUp = false;
+rowPattern(idle);
+idle.oamRowDecay.fill(100);
+idle.oamAddr = 0x20;  // row 4, sprites 8 and 9
+idle.scanline = 241;
+idle.dot = 0;
+for (int dot = 0; dot < 99; ++dot) neasant::ppuTickDot(idle, false, decaying);
+// idle.oam[0x39] == 0x0E: row 7 holds through its 99th dot
+neasant::ppuTickDot(idle, false, decaying);
+// idle.oam[0x39] == 0x00 and idle.oam[0x01] == 0x00: on the 100th every row's bytes fall
+// idle.oam[0x21] == 0x08: but row 4's, at the OAM address, recharged every dot
+
+neasant::Nes machine(neasant::NesConfig{.rom = image, .ppuOamDecay = 100000});
+// machine.ppuOamDecay() == 100000 and machine.state().ppu.oamRowDecay[0] == 25000: four
+//                                                                                master cycles
+//                                                                                a dot
 ```
 
 ## The NMI output
@@ -1402,15 +1841,19 @@ registers", the opening paragraph).
 |---|---|---|
 | `ctrl`, `mask` | 0 | 0 |
 | `maskBefore`, `maskLag` | 0, 0 | 0, 0 |
+| the picture's readers, `greyBefore` to `layerLag` | 0 | 0 |
+| `oamWriteLag`, `oamSwitchLag`, `oamSwitchCycle` | 0 | 0 |
 | `vblank` | `vblankAtPowerOn` | kept |
 | `oamAddr` | 0 | kept |
 | `v` | 0 | kept |
+| `addressLoadLag` | 0 | 0 |
 | `t`, `x`, `w` | 0, 0, clear | 0, 0, clear |
 | `readBuffer` | 0 | 0 |
 | `ioLatch` and its decay counts | 0, nothing driven | kept |
 | `warmingUp` | open | open |
 | `dot`, `scanline`, `odd` | 0, 0, even | 0, 0, even |
 | `ciram`, `oam` | the seed | kept |
+| `oamRowDecay` | the config's count in dots, or 0 | kept |
 | `palette` | the seed, each entry `& $3F` | kept |
 
 (NESdev wiki, "PPU power up state", Initial Register Values, the After Reset column and the note
@@ -1447,14 +1890,16 @@ running.t = 0x3DF0;
 running.x = 5;
 running.w = true;
 running.readBuffer = 0x44;
+running.addressLoadLag = 2;
+running.oamWriteLag = 3;
 running.ioLatch = 0x55;
 running.warmingUp = false;
 running.scanline = 50;
 running.dot = 100;
 running.odd = true;
 neasant::ppuReset(running);
-// running.ctrl == 0, running.mask == 0, running.t == 0, running.x == 0, running.w == false and
-// running.readBuffer == 0: cleared
+// running.ctrl == 0, running.mask == 0, running.t == 0, running.x == 0, running.w == false,
+// running.readBuffer == 0, running.addressLoadLag == 0 and running.oamWriteLag == 0: cleared
 // running.scanline == 0, running.dot == 0, running.odd == false and running.warmingUp == true
 // running.vblank == true, running.oamAddr == 0x12, running.v == 0x2108 and
 // running.ioLatch == 0x55: kept
@@ -1510,6 +1955,21 @@ sixteen pass, each printing a result code. Damian Yerrick's `dpcmletterbox`, who
 for the hit at the top of each frame, runs with [the APU's
 programs](apu.md#testing-against-the-programs).
 
+Four programs draw a picture whose every position their sources give, and the machine's frame
+observer is compared against the derivation line by line: blargg's `nmi_sync` demo, `demo_ntsc`,
+whose timed greyscale write draws a line from position 80 on one frame and 81 on the next between
+two reference lines, under every alignment; his `full_palette` and `full_palette_smooth`, which
+turn rendering off from line 24 and set each line's colour through `v` while writing the palette,
+64 triplets of lines each a hue row under a tint; the `scanline` program, whose own text calls it
+a test of mid-scanline writes and whose three areas toggle `$2001` bit 3, `$2000` bit 4 and `v`
+inside every line so that its six star tiles are not drawn; and Fiskbit's `oam_flicker_test`,
+driven through the pads to its readme's four cases, the row of OAM corrupted by a write in a
+line's first 64 dots, the OAM address retained from rendering and the next DMA landing rotated,
+greyscale showing two positions before the grey, and OAM's decay with the DMA off on a machine
+built with a count. `demo_pal` skips naming the PAL region, and `flowing_palette`, which has no
+source, skips naming it. `oam_flicker_test` is read from the directory `NEASANT_DMC_PROGRAMS_DIR`
+names ([the APU page](apu.md#testing-against-the-programs)).
+
 ## Gotchas
 
 - **Four ports ignore writes until the first pre-render line.** `$2000`, `$2001`, `$2005` and
@@ -1524,6 +1984,9 @@ programs](apu.md#testing-against-the-programs).
 - **A `$2007` access is made five dots after it is taken.** The buffer, the memory and `v` move
   on the strobe dot; a case on a bare chip ticks five dots to see them. Two reads or two writes
   on adjacent CPU cycles meet, and under alignment 2 the second is dropped.
+- **A `$2006` second write loads `v` three dots after it.** A case on a bare chip ticks three
+  before a `$2007` access or a read of `v`; a load landing on a dot that steps `v` leaves the
+  stepped bits of `v` and `t` the AND of the two.
 - **The I/O bus decays.** A value left on it is gone after the configured count; a read of a
   write-only port recharges nothing.
 - **`$2004` writes step the address and reads do not.**
@@ -1536,8 +1999,8 @@ programs](apu.md#testing-against-the-programs).
 - **`$3F10` is `$3F00`.** The four sprite palettes' entry 0 are the background palettes'.
 - **Greyscale changes what a palette read answers, not what it holds.**
 - **Rendering moves `v`.** While rendering is enabled the chip steps `v` through every line and
-  reloads it from `t`; a `$2007` access inside the picture lands where the fetches have taken the
-  address.
+  reloads it from `t`; a `$2007` access inside the picture makes no access and steps coarse X and
+  Y together.
 - **The picture's scroll is `t`'s.** `v` takes its horizontal bits on dot 257 of every line and its
   vertical bits on dots 280–304 of the pre-render line; a vertical scroll written after that copy
   shows in the next frame.
@@ -1559,13 +2022,23 @@ programs](apu.md#testing-against-the-programs).
 - **A `$2002` read leaves the two sprite flags.** It clears the vertical-blank flag alone.
 - **`$2004` reads the OAM bus while the chip renders.** The OAM address is the evaluation's pointer
   then, and dots 257–320 hold it at 0.
-- **An OAM address of 8 or more at a line's dot 65 copies a row of OAM.** The eight bytes at
-  `oamAddr & $F8` replace OAM's first eight as the line's evaluation begins.
+- **`$2004` writes while the chip renders land three dots later as the bus's byte.** The value
+  written is not what lands; the OAM address steps a sprite, or a byte inside a copy.
+- **The pre-render line's dot 0 copies a row of OAM.** With rendering enabled, the eight bytes at
+  `oamAddr & $F8` replace the row the secondary pointer names, row 0 after a frame rendered whole;
+  an OAM address of 8 or more left from the vertical blank loses OAM's first eight bytes.
+- **Turning rendering off inside a line can copy a row of OAM.** Under alignments 0 and 1 the
+  pointer's row lands over the OAM address's where the switch meets a secondary OAM access, and
+  the address and the pointer keep what the switch left until rendering runs again.
+- **OAM decays only when the config says so.** `ppuOamDecay` is 0 by default and every row holds
+  for ever; with a count, a row not accessed for that long reads as zeros.
 - **The picture runs four dots behind the counter.** Position `x` is resolved on dot `x + 4`; a
   write that lands between two dots shows from the next position.
-- **The picture reads `$2001` live.** Greyscale, emphasis, the two bits that show the background and
-  the rendering bits' choice between the background and `v`'s entry reach the picture on the first
-  dot after the write; the three-dot lag is the frame counter's.
+- **The picture reads `$2001` behind the counter.** Greyscale from the second dot after the write's
+  access, the emphasis bits from the third, the two layers' bits from the second and the rendering
+  bits' choice between the pixel and the backdrop from the fourth when turning off and the fifth
+  when turning on, a dot later under the alignments named; the three-dot lag is the frame
+  counter's.
 - **A `$2001` write reaches the frame counter on its third dot.** The fetches, the shift registers,
   `v`'s moves and the odd-frame skip read it from there: a write that enables the background within
   two dots of an odd frame's dot 339 leaves that frame whole.
@@ -1590,22 +2063,19 @@ by the documents the chip is built from.
    or one later. `06-suppression` and `5.nmi_suppression` measure the frame-timing page's two dots
    on the console, and the chip gives them under alignment 0. Under alignments 1 to 3 the chip
    suppresses on one dot, derived as item 1's columns are.
-3. **The chip while rendering.** The "PPU registers" page states behaviors the chip does not carry:
-   a rendering toggle reaching the picture three or four dots after the write, where the picture
-   here reads `$2001` on the first dot after it, the second `$2006` write reaching `v` one to one
-   and a half dots on (loaded at the write here), the OAM address's glitchy increment on a `$2004`
-   write while rendering, the `$2000` bit 0 race at dot 257, the `$2006` bus conflict, and the
-   palette corruption; the "PPU scrolling" page adds a `$2007` access while rendering stepping
-   coarse X and Y together, where `v` steps by 1 or 32 here; the "PPU rendering" page adds the shift
-   registers shifting past their loads when rendering is toggled inside a line, where they neither
-   shift nor load here while rendering is disabled; and the "DMA" page adds the DPCM read conflict
-   with `$2007`. Each is stated by its page and belongs to the ports while the chip renders or the
-   DMC.
-4. **The 2C02G's OAM corruption on `$2003` writes.** The "PPU registers" page's OAMADDR note and
-   the "Errata" page's sprite entries have a write to `$2003` copy one eight-byte row of OAM over
-   another on some CPU-PPU alignments, without stating which bytes on which alignment;
-   `oam_stress`'s readme has the console passing "only for one of the four random PPU-CPU
-   synchronizations", and `oam_read`'s shows four patterns. A `$2003` write on this chip sets the
+3. **The chip while rendering, what is not carried.** The "PPU registers" page states behaviors
+   the chip does not carry: a `$2000` write landing across dots 257 and 258, which puts the open
+   bus into the register; the palette corruption when rendering is turned off with the low 14 bits
+   of `v` in `$3C00`–`$3FFF`; and, from the "PPU rendering" page, the shift registers shifting past
+   their loads when rendering is toggled inside a line, where here they neither shift nor load
+   while rendering is disabled. Each is stated by its page without the dot or the bytes.
+4. **The 2C02G's OAM corruption on `$2003` writes.** The "PPU registers" page's OAMADDR precautions
+   and the "Errata" page's OAM entry have a write to `$2003` copy one eight-byte row of OAM over
+   another on some CPU-PPU alignments, the source most often sprites 8 and 9. Visual 2C02 copies
+   the old address's row over the new one's for a write in the vertical blank under alignments 1
+   and 2, and under every alignment for a write inside a line's evaluation; `oam_read`'s readme
+   shows four patterns on the console and `oam_stress`'s has the console passing under one of its
+   four alignments, and neither pattern is the simulator's. A `$2003` write on this chip sets the
    address and leaves OAM as it is, and both programs pass.
 5. **The bytes the console answers on the second of two adjacent `$2007` reads.**
    `double_2007_read` has four outputs for its two-cycle read, one per alignment on the console:
@@ -1633,57 +2103,71 @@ by the documents the chip is built from.
 11. **The dot a `$2001` write reaches the frame counter on.** `10-even_odd_timing` places it to one
     PPU clock and passes on this chip under alignment 0 with the third dot after the access; the
     "PPU registers" page gives approximately 3-4 dots after the write. The count is the same under
-    the other alignments, which the program is not run under. The background reads the register as
-    the skip does, the page's sentence being about rendering as a whole, and the picture reads it on
-    the first dot after the write, item 3's.
-12. **The dot the output appears on.** The "PPU rendering" page has the first pixel output during
-    cycle 4 and its frame timing diagram a 4-dot delay from the dot the chip decides a pixel on,
-    which the chip follows: position `x` on dot `x + 4`. The "NTSC video" page's scanline table
-    has the active picture from position 1 of 341, one pixel clock behind the counter. A reading
-    of the chip's video output against its counter on Visual 2C02 would settle the two against
-    each other.
+    the other alignments, which the program is not run under. The fetches, the evaluation and the
+    units read the register as the skip does, and the picture's readers each on their own dot
+    ([$2001 and the picture](#2001-and-the-picture)).
+12. **Greyscale's dot.** blargg's `nmi_sync` demo draws its greyscale line from positions 80 and 81
+    on alternate frames on the console, as its readme says, which puts greyscale's reader on the
+    second dot after the write's access; Visual 2C02 has the greyscale gate one dot after the
+    register, the first dot. The chip follows the console's figure. A reading of the demo's own
+    write on the simulator would say whether the two differ or the readme's position is the
+    console's.
 13. **`v`'s move against an access on the same dot.** The "PPU rendering" page states one case: the
     first nametable fetch after dot 256 has its low eight address bits from before dot 257's copy
     and its high six from after it, and a read is made at the current high six bits. The chip
     applies that order to every dot: the latch captures before `v` moves, and the high six lines and
     a read are taken after. Only a write that changes `t` or `v` between the two dots of an access
     reaches the difference; a reading of the address lines on Visual 2C02 would settle it.
-14. **The evaluation past sprite 63.** The "PPU sprite evaluation" page has the copy after the
-    wrap to sprite 0 "attempt (and fail)"; Visual 2C02 copies sprite 0 again when it is in range,
-    the next slot taking the last Y looked at. The chip copies nothing after the wrap.
-15. **Where the attribute byte's two bits are selected.** The "PPU rendering" page draws the
+14. **Where the attribute byte's two bits are selected.** The "PPU rendering" page draws the
     selection at the reload, and Brad Taylor's reference has the two bits selected as the byte is
     latched, which the chip follows. The two differ only if bit 1 of `v`'s coarse X or of its coarse
     Y changes between the read and the reload other than by the chip's own step.
-16. **The registers' decay.** The "PPU rendering" page has the fetch latches, the shift registers
+15. **The registers' decay.** The "PPU rendering" page has the fetch latches, the shift registers
     and the 1-bit latches decay to 0 "on a time scale of probably around 2 frames"; here they hold
     what they have for ever.
-17. **The pre-render line's units.** The address lines take 261 for the line there (Visual
+16. **The pre-render line's units.** The address lines take 261 for the line there (Visual
     2C02), so a $FF slot's addresses carry row 6 flipped to 1 and a sprite scanline 239 found row
     261 less its Y, while the units load 0 as for a line of −1, which keeps the clear's slots and
     Y = 239 off line 0 as the pages and `07.screen_bottom` have it. Whether the chip's units load
     by that comparison or by another means the pins do not show.
-18. **The dot of the 2C02G's OAM copy.** The "PPU sprite evaluation" page's notes and the "PPU
-    registers" page's OAMADDR precautions state the copy's bytes, the eight at `oamAddr & $F8`, its
-    destination, OAM's first eight, and its condition, an address of 8 or more as evaluation starts,
-    and the OAMADDR section puts the start at tick 65. The chip makes the copy on dot 65 of each
-    picture line whose evaluation begins with the address at 8 or more, before that dot's read.
-    Which dot of the start it falls on, and whether a line after the first copies again, are not
-    stated. The corruption a `$2003` write makes is item 4's.
-19. **The search after the ninth sprite.** The "PPU sprite evaluation" page's step 3a reads the
+17. **The dot of the 2C02G's OAM copy.** The "PPU sprite evaluation" page's notes and the "PPU
+    registers" page's OAMADDR precautions put the copy of the eight bytes at `oamAddr & $F8` over
+    OAM's first eight at the start of a line's evaluation, tick 65; the "Errata" page's OAM entry
+    puts it on the pre-render line's dot 0, into the row the secondary pointer names, and Visual
+    2C02 shows that copy and none at dot 65. The chip copies on the pre-render line's dot 0 alone;
+    whether any 2C02 copies at dot 65 the pages do not settle.
+18. **The search after the ninth sprite.** The "PPU sprite evaluation" page's step 3a reads the
     three bytes after the Y that sets the overflow flag and says nothing of what follows. The chip
     ends the evaluation there, as it does when the pointer passes sprite 63: each remaining even dot
     moves the pointer a sprite and copies nothing. Only the bytes `$2004` answers on those dots
     differ from a search that went on.
-20. **Position 255.** The "PPU OAM" page has sprite 0 hit never set at position 255 for "an obscure
+19. **Position 255.** The "PPU OAM" page has sprite 0 hit never set at position 255 for "an obscure
     reason related to the pixel pipeline", and says no more; the chip skips the position by rule.
     `06.right_edge` and `11.edge_timing` measure the edge on the console and pass.
-21. **The units on the dots no pixel is selected on.** Brad Taylor's reference has a unit's counter
+20. **The units on the dots no pixel is selected on.** Brad Taylor's reference has a unit's counter
     decremented every time the PPU renders a pixel, the first 256 clocks of a scanline. The chip
     steps the units on dots 2–257 of the picture's lines, as each position is selected, and not on
     dots 322–337 or on the pre-render line, where the background's registers shift and no pixel is
     selected. Dots 257–320 reload every unit before anything it held could show, so the difference
     reaches no picture.
+21. **Rendering turned on inside a line.** Visual 2C02 copies the OAM address's row over the
+    pointer's row as rendering turns on under alignments 0 and 1, on every dot read; blargg's
+    `sprite_overflow_tests`, `5.Emulator`, which turns rendering on at dot 35 of line 138 with the
+    pointer at 7, passes on the console and fails its third test with that copy, two of its nine
+    sprites moved. The chip makes no copy when rendering turns on; the two readings wait on a
+    measurement of the console.
+22. **A `$2007` write while the chip renders.** Visual 2C02 pulls `/WR` low with an address mixed
+    from the fetch's and `v`'s and a byte that is not the register's; the "PPU registers" page has
+    a write during rendering land at an unpredictable address. The chip lands nothing and steps
+    `v`.
+23. **The clear after a write on an odd dot under alignment 0.** The switch's step of one in place
+    of the first dot's step is read for a write inside the evaluation, on dot 101; for a write on
+    an odd dot of the clear under alignment 0 the simulator is not read, and the chip adds no step
+    there. The readings are of writes on dots 30, 100, 101, 280 and 330.
+24. **OAM's decayed bits.** The "PPU OAM" page has a row not refreshed "decay into random bits"
+    after "at least as long as an NTSC vertical blank interval (~1.3ms), but not much longer",
+    varying with temperature; the chip zeros a row whose count runs out and holds one count for
+    every row, 0 by default.
 
 ## See also
 
@@ -1697,7 +2181,8 @@ by the documents the chip is built from.
 - `include/neasant/ppu/ppu.h` — the state value, the inputs, the six functions.
 - `src/ppu/ppu.cpp` — every port's write and read, the palette and CIRAM, the dot counter with its
   flag, warm-up and skip, the background's accesses, shift registers and scroll, the sprites'
-  evaluation, output units and multiplexer, the picture's positions, and the bus's decay.
+  evaluation, output units and multiplexer, the picture's positions, the writes landing on the
+  chip's own dots, the bus's decay and OAM's.
 - `tests/ppu/registers_test.cpp` — the hand-derived suite.
 - `tests/ppu/programs_test.cpp` — the register file's test programs, a sprite's byte 2 and the
   dot a `$2001` write reaches the skip on.
@@ -1713,6 +2198,10 @@ by the documents the chip is built from.
 - `tests/ppu/bus_test.cpp` — the pins: the lines following `v`, a `$2007` access's dots, two
   accesses on adjacent cycles, the dot's master cycle by the alignment, dot 0 and the pre-render
   line's sprite fetch rows.
+- `tests/ppu/midframe_test.cpp` — the ports while the chip renders: `$2001`'s readers dot by dot,
+  the second `$2006` write's load, `$2007` and `$2004` while rendering, the rows of OAM under a
+  write turning rendering off and on the pre-render line's dot 0, OAM's decay, and the picture
+  programs against their sources.
 
 ## Sources
 
@@ -1730,7 +2219,16 @@ by the documents the chip is built from.
   `ppu_vbl_nmi`'s readme prints for each program are published measurements of the console.
 - **Visual 2C02** — Quietust's transistor-level simulation of the 2C02, at
   `https://www.qmtpro.com/~nes/chipimages/visual2c02/`, run for the `$2007` access's dots, the
-  lines while the chip makes no access, dot 0's ALE and the pre-render line's sprite fetch rows.
+  lines while the chip makes no access, dot 0's ALE, the pre-render line's sprite fetch rows, the
+  dots a `$2001`, `$2004` or `$2006` write lands on, a `$2007` access while the chip renders, the
+  chip's address into OAM as rendering turns off and on the pre-render line's dot 0, and the
+  evaluation past sprite 63.
+- **The picture programs** — blargg's `nmi_sync` demo with its readme and source, his
+  `full_palette` and `full_palette_smooth` with their sources, and the `scanline` program with its
+  source, as the `christopherpow/nes-test-roms` repository collects them; Fiskbit's
+  `oam_flicker_test` (2020) with its readme and source, published at
+  `https://forums.nesdev.org/viewtopic.php?p=250170`. The readmes of `nmi_sync` and
+  `oam_flicker_test` describe what each draws on the console.
 - **The `ppudecay` test program** — lidnariq's, public domain (2023), with its source and its
   author's description of what it measures and what it reports on his console, published at
   `https://forums.nesdev.org/viewtopic.php?t=24639`.

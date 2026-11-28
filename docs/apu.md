@@ -1287,7 +1287,8 @@ Every APU program passes under either `apuPhase`; the mixer programs' figures ar
 under the other half `square` gives 14 and 7 and `dmc` 12 and 6.
 
 `NEASANT_DMC_PROGRAMS_DIR` points at a directory holding `dmc_dma_start_test/`,
-`dmc_dma_start_test_v2/` and `dpcmletterbox/`, each with its ROM, and
+`dmc_dma_start_test_v2/`, `dpcmletterbox/` and `oam_flicker_test/`, each with its ROM, the last
+[the PPU page's](ppu.md#testing-against-the-programs), and
 `NEASANT_REQUIRE_DMC_PROGRAMS=1` turns their skips into failures as
 [the other variable](nes-machine.md#testing-against-the-programs) does.
 

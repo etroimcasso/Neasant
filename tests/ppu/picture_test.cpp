@@ -398,11 +398,14 @@ TEST(PpuPicture, WithRenderingEnabledEveryPositionIsTheBackdropAndVDoesNotOverri
   EXPECT_EQ(chip.valueWith(0x3F05), 0x16);
 }
 
-// An entry or $2001 changed between two dots shows from the next dot's position: the
-// chip reads the palette and the mask on the dot it resolves a position (NESdev wiki,
-// "PPU rendering", Rendering disabled: the chip continuously draws the colour at the
-// address; "PPU registers", PPUMASK, Color control).
-TEST(PpuPicture, AnEntryOrTheMaskChangedMidLineShowsFromTheNextDot) {
+// An entry changed between two dots shows from the next dot's position, the chip reading
+// the palette on the dot it resolves a position; a $2001 write shows from its own dots,
+// greyscale from the second after the access and the emphasis bits from the third (NESdev
+// wiki, "PPU rendering", Rendering disabled: the chip continuously draws the colour at the
+// address; "PPU registers", PPUMASK, Color control; blargg's nmi_sync readme: the
+// greyscale line begins at x = 80 and x = 81 on alternate frames; Visual 2C02: the
+// emphasis output follows its register by three dots).
+TEST(PpuPicture, AnEntryChangedMidLineShowsFromTheNextDotAndTheMaskFromItsDots) {
   Chip chip;
   chip.state.palette[0x00] = 0x21;
   chip.tickTo(0, 100);
@@ -411,12 +414,18 @@ TEST(PpuPicture, AnEntryOrTheMaskChangedMidLineShowsFromTheNextDot) {
   EXPECT_EQ(chip.tick(), PpuDotEvent::None);
   EXPECT_EQ(chip.picture[96], 0x21);
   EXPECT_EQ(chip.picture[97], 0x0A);
-  chip.write(1, 0x01);  // greyscale, read by the next dot
+  chip.write(1, 0x01);  // greyscale, read by the second dot after the write
   chip.tick();
-  EXPECT_EQ(chip.picture[98], 0x00);
-  chip.write(1, 0x40);  // green emphasis
+  EXPECT_EQ(chip.picture[98], 0x0A);
   chip.tick();
-  EXPECT_EQ(chip.picture[99], 0x8A);
+  EXPECT_EQ(chip.picture[99], 0x00);
+  chip.write(1, 0x40);  // greyscale off from the second dot, green emphasis from the third
+  chip.tick();
+  EXPECT_EQ(chip.picture[100], 0x00);
+  chip.tick();
+  EXPECT_EQ(chip.picture[101], 0x0A);
+  chip.tick();
+  EXPECT_EQ(chip.picture[102], 0x8A);
 }
 
 // With no picture held the chip resolves every dot and stores none, and its state and

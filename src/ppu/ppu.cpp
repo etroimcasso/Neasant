@@ -25,6 +25,26 @@ constexpr std::uint16_t kSkippedFromDot = 339;
 // gives approximately 3-4 dots after the write for rendering as a whole.
 constexpr std::uint8_t kMaskLagDots = 3;
 
+// The dots a write to $2001 takes to reach the picture: greyscale on the second dot after
+// the access (blargg's nmi_sync demo: its greyscale line begins at x = 80 and x = 81 on
+// alternate frames; Fiskbit's oam_flicker_test: greyscale is quicker than the rendering
+// bits), the emphasis bits on the third (Visual 2C02: the emphasis output follows its
+// register by three dots), and the rendering bits' choice between the multiplexer's pixel
+// and the backdrop or `v`'s entry on the fourth when the write disables rendering and the
+// fifth when it enables it (Visual 2C02: the rendering signal changes as the port select
+// rises and gates the pixel in the second half of its dot).
+constexpr std::uint8_t kGreyLagDots = 2;
+constexpr std::uint8_t kLayerLagDots = 2;
+constexpr std::uint8_t kEmphasisLagDots = 3;
+constexpr std::uint8_t kPictureOffLagDots = 4;
+constexpr std::uint8_t kPictureOnLagDots = 5;
+
+// The dots a $2006 second write takes to load `v` from `t`, and a $2004 write taken while
+// the chip renders takes to land in OAM (Visual 2C02: each in the dot after the port
+// select rises, the first dot that begins after the CPU's cycle ends).
+constexpr std::uint8_t kAddressLoadDots = 3;
+constexpr std::uint8_t kOamWriteDots = 3;
+
 // The 14 bits of the address space a $2007 access reaches, and where the palette
 // begins in it (NESdev wiki, "PPU memory map"; "PPU scrolling", PPU internal
 // registers).
@@ -96,13 +116,78 @@ constexpr std::uint16_t kLastPictureLine = 239;
 // wiki, "PPU rendering", Drawing overview and Rendering disabled; "PPU palettes",
 // Backdrop override; "PPU registers", PPUMASK, Color control).
 [[nodiscard]] std::uint16_t pictureDot(const PpuState& state, std::uint8_t pixel) noexcept {
+  const std::uint8_t rendering =
+      state.pictureMaskLag != 0 ? state.pictureMaskBefore
+                                : static_cast<std::uint8_t>(state.mask & 0x18u);
+  const std::uint8_t grey =
+      state.greyLag != 0 ? state.greyBefore : static_cast<std::uint8_t>(state.mask & 0x01u);
+  const std::uint8_t emphasis = state.emphasisLag != 0
+                                    ? state.emphasisBefore
+                                    : static_cast<std::uint8_t>(state.mask & 0xE0u);
   std::uint16_t address = static_cast<std::uint16_t>(kPaletteBase | pixel);
-  if (!renderingEnabled(state.mask)) {
+  if (!renderingEnabled(rendering)) {
     const auto pointed = static_cast<std::uint16_t>(state.v & kAddressMask);
     address = pointed >= kPaletteBase ? pointed : kPaletteBase;
   }
-  const std::uint8_t entry = paletteRead(state, address);
-  return static_cast<std::uint16_t>(((state.mask & 0xE0u) << 1) | entry);
+  std::uint8_t entry = state.palette[paletteIndex(address)];
+  if (grey != 0) entry = static_cast<std::uint8_t>(entry & 0x30u);
+  return static_cast<std::uint16_t>((emphasis << 1) | entry);
+}
+
+// The dots a $2001 write takes to reach the picture's choice of pixel: enabling
+// rendering, five, and six under alignments 1, 2 and 3; disabling it, four, and five
+// under alignment 1 (Visual 2C02: the rendering signal changes as the port select rises,
+// inside the second dot after the access, and the pixel of the position selected on that
+// dot is gated in its second half when rendering goes off, and on the dot after when it
+// comes on; the select rises later in the dot under those alignments).
+[[nodiscard]] std::uint8_t pictureLagDots(std::uint8_t value, std::uint8_t cycle) noexcept {
+  if (renderingEnabled(value)) return cycle == 1 ? kPictureOnLagDots : kPictureOnLagDots + 1u;
+  return cycle == 0 ? kPictureOffLagDots + 1u : kPictureOffLagDots;
+}
+
+// $2001 bits 4-1 as the pixel's selection reads them: the bits before a write while its
+// count runs, the register otherwise.
+[[nodiscard]] std::uint8_t layerBits(const PpuState& state) noexcept {
+  return state.layerLag != 0 ? state.layerBefore : static_cast<std::uint8_t>(state.mask & 0x1Eu);
+}
+
+// Whether the chip is rendering the line under way: a picture line or the pre-render
+// line with rendering enabled as the frame counter reads it (NESdev wiki, "PPU
+// registers", OAMDATA and PPUDATA: during rendering is on the pre-render line and the
+// visible lines with either layer enabled).
+[[nodiscard]] bool renderingTheLine(const PpuState& state) noexcept {
+  const bool renderedLine =
+      state.scanline <= kLastPictureLine || state.scanline == kPreRenderScanline;
+  return renderedLine && renderingAtTheCounter(state);
+}
+
+// The chip's access to the row of OAM holding `address` reloads the row's decay count
+// (NESdev wiki, "PPU OAM", Dynamic RAM decay).
+void refreshOamRow(PpuState& state, std::uint8_t address, const PpuInputs& inputs) noexcept {
+  if (inputs.oamDecayDots != 0) state.oamRowDecay[address >> 3] = inputs.oamDecayDots;
+}
+
+// Whether `dot` of a rendered scanline steps coarse X, and whether it steps Y (NESdev
+// wiki, "PPU scrolling", At dot 256 of each scanline, and Between dot 328 of a scanline,
+// and 256 of the next scanline).
+[[nodiscard]] bool stepsCoarseX(std::uint16_t dot) noexcept {
+  return (dot & 7u) == 0 && dot != 0 && (dot <= 256 || dot == 328 || dot == 336);
+}
+[[nodiscard]] bool stepsY(std::uint16_t dot) noexcept { return dot == 256; }
+
+// The horizontal component of `v`, coarse X and bit 10, and the vertical one, fine Y,
+// coarse Y and bit 11 (NESdev wiki, "PPU scrolling", PPU internal registers).
+constexpr std::uint16_t kHorizontalBits = 0x041F;
+constexpr std::uint16_t kVerticalBits = 0x7BE0;
+
+// Sets `bits` of both `v` and `t` to the AND of `moved`'s and `t`'s: a component of `v`
+// loaded from `t` on the dot the chip steps it (NESdev wiki, "Errata", PPU-internal bus
+// conflicts: the incremented components of both t and v are set to the bitwise AND of the
+// two sources).
+void andComponent(PpuState& state, std::uint16_t moved, std::uint16_t bits) noexcept {
+  const auto both = static_cast<std::uint16_t>(moved & state.t & bits);
+  state.v = static_cast<std::uint16_t>((state.v & ~bits) | both);
+  state.t = static_cast<std::uint16_t>((state.t & ~bits) | both);
 }
 
 // Drives the bits of the I/O bus `mask` names to `value`'s and recharges them: each
@@ -213,14 +298,33 @@ void takeDataAccess(PpuState& state, PpuDataAccessKind kind, std::uint8_t data,
 // data (NESdev wiki, "PPU registers", PPUDATA, The PPUDATA read buffer and Reading
 // palette RAM; "PPU pinout", Signal descriptions: a write to the palette range does not
 // assert /WR; "PPU power up state"; Visual 2C02).
+void stepCoarseX(PpuState& state) noexcept;
+void stepY(PpuState& state) noexcept;
 bool dataAccessDot(PpuState& state, const PpuInputs& inputs) {
+  const bool rendering = renderingTheLine(state);
   bool strobed = false;
   for (PpuDataAccess& held : state.dataAccess) {
     if (held.kind == PpuDataAccessKind::None) continue;
-    if (held.dotsToAddress != 0 && --held.dotsToAddress == 0) {
+    if (held.dotsToAddress != 0 && --held.dotsToAddress == 0 && !rendering) {
       driveAddress(state, inputs, static_cast<std::uint16_t>(state.v & kAddressMask));
     }
     if (--held.dotsToStrobe != 0) continue;
+    if (rendering) {
+      // NESdev wiki, "PPU scrolling", $2007 reads and writes: during rendering the access
+      // steps coarse X and Y together, and a step the dot makes itself is not made twice;
+      // the lines are the fetches' and the read buffer stands (Visual 2C02: no access of
+      // the chip's own, the buffer unchanged). On a dot that copies from `t` the stepped
+      // component becomes the AND of the step's result and `t`'s (NESdev wiki, "Errata",
+      // PPU-internal bus conflicts).
+      if (!stepsCoarseX(state.dot)) stepCoarseX(state);
+      if (!stepsY(state.dot)) stepY(state);
+      if (state.dot == 257) andComponent(state, state.v, kHorizontalBits);
+      if (state.scanline == kPreRenderScanline && state.dot >= 280 && state.dot <= 304) {
+        andComponent(state, state.v, kVerticalBits);
+      }
+      held = PpuDataAccess{};
+      continue;
+    }
     state.addressPins =
         static_cast<std::uint16_t>((state.v & 0x3F00u) | (state.addressPins & 0x00FFu));
     const auto address = static_cast<std::uint16_t>((state.v & 0x3F00u) | state.addressLatch);
@@ -498,8 +602,8 @@ void readDot(PpuState& state, const PpuInputs& inputs, Fetch fetch) {
 // bit 3 is clear, and the eight leftmost while bit 1 is (NESdev wiki, "PPU rendering",
 // Picture region; "PPU registers", PPUMASK, Rendering control).
 [[nodiscard]] std::uint8_t backgroundPixel(const PpuState& state, unsigned position) noexcept {
-  if ((state.mask & 0x08u) == 0) return 0;
-  if (position < 8 && (state.mask & 0x02u) == 0) return 0;
+  if ((layerBits(state) & 0x08u) == 0) return 0;
+  if (position < 8 && (layerBits(state) & 0x02u) == 0) return 0;
   const unsigned x = state.x & 7u;
   const unsigned pattern =
       ((state.patternShift[0] >> x) & 1u) | (((state.patternShift[1] >> x) & 1u) << 1);
@@ -565,7 +669,8 @@ struct SpritePixel {
       out.unit0 = index == 0;
     }
   }
-  if ((state.mask & 0x10u) == 0 || (position < 8 && (state.mask & 0x04u) == 0)) return {};
+  const std::uint8_t layers = layerBits(state);
+  if ((layers & 0x10u) == 0 || (position < 8 && (layers & 0x04u) == 0)) return {};
   return out;
 }
 
@@ -652,7 +757,8 @@ void evaluateEven(PpuState& state) noexcept {
 // secondary OAM, as dot 0 of scanlines 0-240 does (NESdev wiki, "PPU sprite evaluation",
 // Details and Notes; "PPU rendering", Cycles 257-320; "PPU registers", OAMADDR, Values
 // during rendering and OAMADDR precautions; "PPU OAM", Internal operation).
-void spriteDot(PpuState& state) noexcept {
+void spriteDot(PpuState& state, const PpuInputs& inputs, bool oamWriteLands, bool stepOfOne,
+               bool noStep) noexcept {
   const std::uint16_t dot = state.dot;
   const bool picture = state.scanline <= kLastPictureLine;
   if (dot == 0) {
@@ -660,26 +766,49 @@ void spriteDot(PpuState& state) noexcept {
     return;
   }
   if (dot <= 64) {
-    if (!picture) return;
+    if (!picture) {
+      if (oamWriteLands) state.oamAddr = static_cast<std::uint8_t>(state.oamAddr + 4u);
+      return;
+    }
     if (dot == 1) state.sprite0Next = false;
     state.oamBus = 0xFF;
-    if ((dot & 1u) == 0) state.secondaryOam[static_cast<std::size_t>((dot >> 1) - 1u)] = 0xFF;
+    if ((dot & 1u) != 0) {
+      // The clear reads OAM at the address with its answer forced to $FF; a $2004 write
+      // landing here writes that $FF at the address and steps it a sprite.
+      refreshOamRow(state, state.oamAddr, inputs);
+      if (oamWriteLands) {
+        state.oam[state.oamAddr] = 0xFF;
+        state.oamAddr = static_cast<std::uint8_t>(state.oamAddr + 4u);
+      }
+    } else if (!noStep) {
+      state.secondaryOam[static_cast<std::size_t>((dot >> 1) - 1u)] = 0xFF;
+      state.secondaryAddress = static_cast<std::uint8_t>(dot >> 1);
+    }
     return;
   }
   if (dot <= 256) {
-    if (!picture) return;
+    if (!picture) {
+      if (oamWriteLands) state.oamAddr = static_cast<std::uint8_t>(state.oamAddr + 4u);
+      return;
+    }
     if ((dot & 1u) != 0) {
       if (dot == 65) {
         state.secondaryAddress = 0;
         state.copyLeft = 0;
         state.evaluationDone = false;
-        if (state.oamAddr >= 8u) {
-          const std::size_t row = state.oamAddr & 0xF8u;
-          for (std::size_t byte = 0; byte < 8; ++byte) state.oam[byte] = state.oam[row + byte];
-        }
       }
-      state.oamBus = oamByte(state, state.oamAddr);
-    } else {
+      refreshOamRow(state, state.oamAddr, inputs);
+      if (oamWriteLands) {
+        // The write takes the read's place: the byte on the bus lands at the address and
+        // the address steps as the evaluation steps it.
+        state.oam[state.oamAddr] = state.oamBus;
+        state.oamAddr = static_cast<std::uint8_t>(state.oamAddr + (state.copyLeft != 0 ? 1u : 4u));
+      } else {
+        state.oamBus = oamByte(state, state.oamAddr);
+      }
+    } else if (stepOfOne) {
+      state.oamAddr = static_cast<std::uint8_t>(state.oamAddr + 1u);
+    } else if (!noStep) {
       evaluateEven(state);
     }
     return;
@@ -690,11 +819,69 @@ void spriteDot(PpuState& state) noexcept {
     const unsigned step = (dot - 257u) & 7u;
     if (dot == 257) state.sprite0Current = state.sprite0Next;
     state.oamBus = state.secondaryOam[slot * 4 + (step < 3u ? step : 3u)];
+    state.secondaryAddress = static_cast<std::uint8_t>(slot * 4 + (step < 3u ? step : 3u));
     if (step == 2) state.spriteUnits[slot].attribute = state.oamBus;
     if (step == 3) state.spriteUnits[slot].x = state.oamBus;
     return;
   }
+  if (dot == 321) state.secondaryAddress = 0;
+  if (oamWriteLands) state.oamAddr = static_cast<std::uint8_t>(state.oamAddr + 4u);
   state.oamBus = state.secondaryOam[0];
+}
+
+// The pre-render line's dot 0 with rendering enabled: the chip's address into OAM
+// changes from the OAM address to the secondary pointer as rendering begins, and the
+// eight-byte row the OAM address is in is copied over the row the pointer names (NESdev
+// wiki, "Errata", OAM: on C, E, G and H chips the OAM1ADDR row is reliably copied to the
+// OAM2ADDR row on pre-render dot 0; "PPU registers", OAMADDR precautions; Visual 2C02:
+// the pointer's row, where the pointer stands after the last dot rendering ran).
+void copyOamRow(PpuState& state, std::size_t from, std::size_t to) noexcept {
+  for (std::size_t byte = 0; byte < 8; ++byte) state.oam[to + byte] = state.oam[from + byte];
+}
+void copyOamRow(PpuState& state) noexcept {
+  copyOamRow(state, state.oamAddr & 0xF8u, (state.secondaryAddress & 0x1Fu) * 8u);
+}
+
+// Whether the chip reads or writes secondary OAM on dot `dot` of a rendered scanline, and
+// the byte it reaches there: on a picture line the clear's writes on the even dots of
+// 2-64 and the evaluation's on the even dots of 66-256, and on every rendered line the
+// slot reads of 257-320 and the reads of byte 0 on 321-340 and dot 0 (NESdev wiki, "PPU
+// sprite evaluation", Details).
+[[nodiscard]] bool accessesSecondaryOam(const PpuState& state, std::uint16_t dot) noexcept {
+  const bool picture = state.scanline <= kLastPictureLine;
+  if (dot == 0 || dot >= 257) return true;
+  return picture && (dot & 1u) == 0;
+}
+[[nodiscard]] std::uint8_t secondaryByteOn(const PpuState& state, std::uint16_t dot) noexcept {
+  if (dot == 0 || dot >= 321) return 0;
+  if (dot >= 257) {
+    const unsigned step = (dot - 257u) & 7u;
+    return static_cast<std::uint8_t>(spriteSlot(dot) * 4 + (step < 3u ? step : 3u));
+  }
+  if (dot <= 64) return static_cast<std::uint8_t>((dot >> 1) - 1u);
+  return static_cast<std::uint8_t>(state.secondaryAddress & 0x1Fu);
+}
+
+// The switch of the chip's address into OAM a $2001 write turning rendering off makes,
+// landing as this dot's access ends: where the dot accesses secondary OAM, the pointer's
+// row is copied over the OAM address's row (NESdev wiki, "Errata", OAM; Visual 2C02).
+void oamSwitchCopy(PpuState& state) noexcept {
+  if (!accessesSecondaryOam(state, state.dot)) return;
+  copyOamRow(state, (secondaryByteOn(state, state.dot) & 0x1Fu) * 8u, state.oamAddr & 0xF8u);
+}
+
+// The step of one the switch adds to the counter the chip is using on this dot: the
+// pointer on the clear's dots and the slot reads, the OAM address through the
+// evaluation, neither on dots 321-340 and 0 (Visual 2C02).
+void oamSwitchStep(PpuState& state) noexcept {
+  const std::uint16_t dot = state.dot;
+  if (state.scanline <= kLastPictureLine && dot >= 1 && dot <= 64) {
+    state.secondaryAddress = static_cast<std::uint8_t>(state.secondaryAddress + 1u);
+  } else if (state.scanline <= kLastPictureLine && dot >= 65 && dot <= 256) {
+    state.oamAddr = static_cast<std::uint8_t>(state.oamAddr + 1u);
+  } else if (dot >= 257 && dot <= 320) {
+    state.secondaryAddress = static_cast<std::uint8_t>(state.secondaryAddress + 1u);
+  }
 }
 
 // The chip's work on a dot with rendering enabled, answering the pixel selected on it, 0
@@ -710,7 +897,8 @@ void spriteDot(PpuState& state) noexcept {
 // the read dot 340 would have made in place of dot 0's address (NESdev wiki, "PPU
 // rendering", Pre-render scanline, Cycle 0, Cycles 1-256 and Cycles 257-320, and its
 // frame timing diagram).
-[[nodiscard]] std::uint8_t renderDot(PpuState& state, const PpuInputs& inputs, bool skipped) {
+[[nodiscard]] std::uint8_t renderDot(PpuState& state, const PpuInputs& inputs, bool skipped,
+                                     bool oamWriteLands, bool stepOfOne, bool noStep) {
   const std::uint16_t dot = state.dot;
   const std::uint16_t scanline = state.scanline;
   if (skipped) {
@@ -721,8 +909,9 @@ void spriteDot(PpuState& state) noexcept {
     if (scanline <= kPostRenderScanline) {
       addressDot(state, inputs, Fetch::PatternLow,
                  static_cast<std::uint8_t>(fetchAddress(state, Fetch::PatternLow) & 0xFFu));
-      spriteDot(state);
+      spriteDot(state, inputs, oamWriteLands, stepOfOne, noStep);
     }
+    if (scanline == kPreRenderScanline) copyOamRow(state);
     return 0;
   }
   const bool preRender = scanline == kPreRenderScanline;
@@ -743,7 +932,7 @@ void spriteDot(PpuState& state) noexcept {
       readDot(state, inputs, fetch);
     }
   }
-  spriteDot(state);
+  spriteDot(state, inputs, oamWriteLands, stepOfOne, noStep);
   return selected;
 }
 
@@ -759,6 +948,14 @@ void ppuReset(PpuState& state) noexcept {
   state.mask = 0;
   state.maskBefore = 0;
   state.maskLag = 0;
+  state.greyLag = 0;
+  state.emphasisLag = 0;
+  state.pictureMaskLag = 0;
+  state.layerLag = 0;
+  state.addressLoadLag = 0;
+  state.oamWriteLag = 0;
+  state.oamSwitchLag = 0;
+  state.oamSwitchCycle = 0;
   state.t = 0;
   state.x = 0;
   state.w = false;
@@ -792,6 +989,26 @@ void ppuWrite(PpuState& state, std::uint8_t port, std::uint8_t value, const PpuI
       state.maskBefore = state.maskLag != 0 ? state.maskBefore
                                             : static_cast<std::uint8_t>(state.mask & 0x18u);
       state.maskLag = kMaskLagDots;
+      // The picture's three readers each keep the bits they were reading while their
+      // count runs (PpuState: greyBefore, emphasisBefore, pictureMaskBefore).
+      if (state.greyLag == 0) state.greyBefore = static_cast<std::uint8_t>(state.mask & 0x01u);
+      state.greyLag = kGreyLagDots;
+      if (state.emphasisLag == 0) {
+        state.emphasisBefore = static_cast<std::uint8_t>(state.mask & 0xE0u);
+      }
+      state.emphasisLag = kEmphasisLagDots;
+      if (state.pictureMaskLag == 0) {
+        state.pictureMaskBefore = static_cast<std::uint8_t>(state.mask & 0x18u);
+      }
+      state.pictureMaskLag = pictureLagDots(value, inputs.accessCycle);
+      if (state.layerLag == 0) state.layerBefore = static_cast<std::uint8_t>(state.mask & 0x1Eu);
+      state.layerLag = static_cast<std::uint8_t>(kLayerLagDots + (inputs.accessCycle == 0 ? 1u : 0u));
+      // The switch of the chip's address into OAM (PpuState::oamSwitchLag).
+      if (renderingEnabled(state.mask) && !renderingEnabled(value) &&
+          (state.scanline <= kLastPictureLine || state.scanline == kPreRenderScanline)) {
+        state.oamSwitchLag = 2;
+        state.oamSwitchCycle = inputs.accessCycle;
+      }
       state.mask = value;
       return;
     case 2:
@@ -802,7 +1019,14 @@ void ppuWrite(PpuState& state, std::uint8_t port, std::uint8_t value, const PpuI
       return;
     case 4:
       // NESdev wiki, "PPU registers", OAMDATA: a write lands at the OAM address and
-      // steps it.
+      // steps it; while the chip renders it is taken for the chip's own dots instead
+      // (PpuState::oamWriteLag).
+      if (renderingTheLine(state)) {
+        state.oamWriteLag =
+            static_cast<std::uint8_t>(kOamWriteDots + (inputs.accessCycle == 0 ? 1u : 0u));
+        return;
+      }
+      refreshOamRow(state, state.oamAddr, inputs);
       state.oam[state.oamAddr] = value;
       state.oamAddr = static_cast<std::uint8_t>(state.oamAddr + 1u);
       return;
@@ -833,7 +1057,7 @@ void ppuWrite(PpuState& state, std::uint8_t port, std::uint8_t value, const PpuI
         state.w = true;
       } else {
         state.t = static_cast<std::uint16_t>((state.t & 0x7F00u) | value);
-        state.v = state.t;
+        state.addressLoadLag = kAddressLoadDots;
         state.w = false;
       }
       return;
@@ -867,6 +1091,7 @@ std::uint8_t ppuRead(PpuState& state, std::uint8_t port, const PpuInputs& inputs
       // own accesses to OAM; "PPU OAM", Byte 2 - Attributes: a sprite's byte 2 answers
       // five bits; "Open bus behavior", PPU open bus: the byte answered is driven onto
       // the I/O bus whole.
+      refreshOamRow(state, state.oamAddr, inputs);
       driveBus(state, oamAnswer(state), 0xFF, inputs);
       return state.ioLatch;
     case 7: {
@@ -926,6 +1151,19 @@ PpuDotEvent ppuTickDot(PpuState& state, bool statusRead, const PpuInputs& inputs
   // A write to $2001 comes a dot closer to the frame counter; the dot that takes the
   // count to zero reads the write.
   if (state.maskLag != 0) --state.maskLag;
+  if (state.greyLag != 0) --state.greyLag;
+  if (state.emphasisLag != 0) --state.emphasisLag;
+  if (state.pictureMaskLag != 0) --state.pictureMaskLag;
+  if (state.layerLag != 0) --state.layerLag;
+  const bool addressLoads = state.addressLoadLag != 0 && --state.addressLoadLag == 0;
+  const bool oamWriteLands = state.oamWriteLag != 0 && --state.oamWriteLag == 0;
+  // The two dots after a write turning rendering off (PpuState::oamSwitchLag): on the
+  // first, under alignment 0, the pointer's row copied where the dot accesses secondary
+  // OAM and an even evaluation dot's step made a step of one; on the second, under
+  // alignment 1, the copy, and under every alignment the evaluation's step not taken,
+  // with a step of one added under alignments 1 (a write on an even dot), 2 and 3.
+  std::uint8_t oamSwitchDot = 0;
+  if (state.oamSwitchLag != 0) oamSwitchDot = static_cast<std::uint8_t>(3u - state.oamSwitchLag--);
   PpuDotEvent event = PpuDotEvent::None;
   bool skipped = false;
   if (state.scanline == kPreRenderScanline && state.dot == kSkippedFromDot && state.odd &&
@@ -973,8 +1211,37 @@ PpuDotEvent ppuTickDot(PpuState& state, bool statusRead, const PpuInputs& inputs
   // NESdev wiki, "PPU registers", PPUMASK, Rendering control: rendering is the chip
   // fetching memory and drawing, and the frame counter runs the rendered dot while it
   // reads rendering enabled.
+  const bool rendering = renderingTheLine(state);
+  bool stepOfOne = false;
+  bool noStep = false;
+  if (oamSwitchDot == 1) {
+    if (state.oamSwitchCycle == 1) {
+      oamSwitchCopy(state);
+      stepOfOne = (state.dot & 1u) == 0;
+    }
+  } else if (oamSwitchDot == 2) {
+    if (state.oamSwitchCycle == 0) oamSwitchCopy(state);
+    noStep = true;
+  }
   const std::uint8_t selected =
-      renderingAtTheCounter(state) ? renderDot(state, inputs, skipped) : std::uint8_t{0};
+      renderingAtTheCounter(state)
+          ? renderDot(state, inputs, skipped, oamWriteLands, stepOfOne, noStep)
+          : std::uint8_t{0};
+  if (oamSwitchDot == 2) {
+    const bool writeOnEvenDot = (state.dot & 1u) == 0;
+    if (state.oamSwitchCycle == 2 || state.oamSwitchCycle == 3 ||
+        (state.oamSwitchCycle == 0 && writeOnEvenDot)) {
+      oamSwitchStep(state);
+    }
+  }
+  // A $2006 second write's load lands after the dot's own moves of `v`: `v` takes `t`, and
+  // a component the dot stepped becomes, in both, the AND of the step's result and `t`'s.
+  if (addressLoads) {
+    const std::uint16_t moved = state.v;
+    state.v = state.t;
+    if (rendering && stepsCoarseX(state.dot)) andComponent(state, moved, kHorizontalBits);
+    if (rendering && stepsY(state.dot)) andComponent(state, moved, kVerticalBits);
+  }
   // The $2007 accesses the chip holds take their dots, and on a dot with no access of the
   // fetch circuit's and no strobe the lines follow `v` (NESdev wiki, "PPU rendering", PPU
   // address bus contents; Visual 2C02: the lines carry `v` on dot 0 of the pre-render
@@ -1000,6 +1267,18 @@ PpuDotEvent ppuTickDot(PpuState& state, bool statusRead, const PpuInputs& inputs
   }
   state.pixelPipeline[1] = state.pixelPipeline[0];
   state.pixelPipeline[0] = selected;
+  // OAM's rows: while the chip is not rendering it accesses the row at the OAM address
+  // every dot; a row whose count runs out loses its bytes (NESdev wiki, "PPU OAM",
+  // Dynamic RAM decay; "Errata", OAM).
+  if (inputs.oamDecayDots != 0) {
+    if (!rendering) refreshOamRow(state, state.oamAddr, inputs);
+    for (std::size_t row = 0; row < state.oamRowDecay.size(); ++row) {
+      std::uint32_t& left = state.oamRowDecay[row];
+      if (left != 0 && --left == 0) {
+        for (std::size_t byte = 0; byte < 8; ++byte) state.oam[row * 8 + byte] = 0;
+      }
+    }
+  }
   // NESdev wiki, "PPU registers", MMIO registers: the I/O bus is a dynamic latch, and a
   // bit keeps its charge for a time after it is driven, then decays to zero.
   for (std::size_t bit = 0; bit < 8; ++bit) {

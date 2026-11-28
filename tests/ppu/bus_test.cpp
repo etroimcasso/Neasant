@@ -180,7 +180,10 @@ TEST(PpuBus, TheLinesFollowVWhileTheChipMakesNoAccessAndTheLatchKeepsItsByte) {
   chip.state.addressLatch = 0xEE;
   chip.address(0x2A5C);
   EXPECT_EQ(chip.state.addressPins, 0);
+  chip.tick(2);  // the write's load of v is on the third dot
+  EXPECT_EQ(chip.state.addressPins, 0);
   chip.tick();
+  EXPECT_EQ(chip.state.v, 0x2A5C);
   EXPECT_EQ(chip.state.addressPins, 0x2A5C);
   EXPECT_EQ(chip.state.addressLatch, 0xEE);
   chip.state.v = 0x7FFF;
@@ -201,7 +204,7 @@ TEST(PpuBus, AReadIsTakenInTheDotUnderWayAndMadeOnItsThirdAndFifthDots) {
   Chip chip;
   chip.cartridge.chrRom[0x10] = 0xA1;
   chip.address(0x0010);
-  chip.tick();
+  chip.tick(3);  // the second write's load of v
   chip.state.addressLatch = 0xEE;
   chip.state.readBuffer = 0x5A;
   EXPECT_EQ(chip.read(7), 0x5A);

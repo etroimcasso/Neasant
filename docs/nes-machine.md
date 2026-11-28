@@ -97,9 +97,9 @@ neasant::Nes machine(neasant::NesConfig{.rom = image});
 // machine.region() == neasant::Region::Ntsc
 ```
 
-The region, the alignment, the I/O bus decay, the constant and the output rate are the machine's
-fixed identity, read back by `region()`, `alignment()`, `ppuOpenBusDecay()`, `unstableConstant()`
-and `audioRate()`; everything else is state.
+The region, the alignment, the I/O bus decay, the OAM decay, the constant and the output rate are
+the machine's fixed identity, read back by `region()`, `alignment()`, `ppuOpenBusDecay()`,
+`ppuOamDecay()`, `unstableConstant()` and `audioRate()`; everything else is state.
 
 ### The config value
 
@@ -131,6 +131,11 @@ struct NesConfig {
   // power-on, $A00 counts of 15 CPU cycles, 38 400 CPU cycles (its source and its
   // author's description).
   std::uint32_t ppuOpenBusDecay = 460800;
+  // Master cycles a row of the PPU's OAM keeps its bytes after the chip last accessed it
+  // before they decay to zero; 0 keeps them for ever. The hardware's time is at least a
+  // vertical blank, about 1.3 ms, "but not much longer", and varies with the console and
+  // its temperature (NESdev wiki, "PPU OAM", Dynamic RAM decay), so none is the default.
+  std::uint32_t ppuOamDecay = 0;
   // The constant the CPU's ANE and LXA OR into the accumulator, which the hardware leaves
   // to the chip and its conditions (64doc, "6510/8502 Undocumented Commands"; No More
   // Secrets, "'Magic Constant' group"). The default is the 2A03's measured value: blargg's
@@ -169,6 +174,9 @@ struct NesConfig {
 - `ppuOpenBusDecay` is how long a bit of the PPU's I/O bus keeps a value, in master cycles, 0
   for ever. The default is a reading of an NTSC NES at power-on, which
   [the PPU page's I/O bus section](ppu.md#the-io-bus) gives with its measurement.
+- `ppuOamDecay` is how long a row of the PPU's OAM keeps its bytes after the chip last accessed
+  it, in master cycles, 0 for ever, the default; the hardware's rows hold for a little over a
+  vertical blank ([the PPU page's OAM decay section](ppu.md#oams-decay)).
 - `unstableConstant` is the constant `ANE` and `LXA` OR into the accumulator: `$FF` by default,
   the 2A03's measured value, where a core built on its own holds the documents' `$EE`
   ([the CPU page](6502-cpu.md#the-unofficial-opcodes)).
@@ -409,6 +417,7 @@ class Nes {
   Region region() const noexcept;                 // fixed for the machine's life, like the image
   std::uint8_t alignment() const noexcept;
   std::uint32_t ppuOpenBusDecay() const noexcept;
+  std::uint32_t ppuOamDecay() const noexcept;
   std::uint8_t unstableConstant() const noexcept;
   std::uint32_t audioRate() const noexcept;
 
@@ -1017,9 +1026,9 @@ machine.run(neasant::consoleClock(neasant::Region::Ntsc).masterCyclesPerFrame);
 
 The whole mutable machine is one value, `NesState`. `state()` answers it by reference, coherent
 between calls at any cycle, mid-instruction included; `restore()` replaces it and resumes exactly
-there. The image, the region, the alignment, the decay, the constant and the output rate are the
-machine's fixed identity and are not in the state, and the observers are the host's and are not
-in it either.
+there. The image, the region, the alignment, the two decay counts, the constant and the output
+rate are the machine's fixed identity and are not in the state, and the observers are the host's
+and are not in it either.
 
 The frames a host has not drained and the picture in progress are output and are not in the
 state: a snapshot does not carry them, and `restore()` discards the frames and drops the

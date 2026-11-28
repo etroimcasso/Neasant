@@ -117,7 +117,12 @@ Nes::Nes(NesConfig config)
       region_(config.region),
       alignment_(config.alignment),
       ppuOpenBusDecay_(config.ppuOpenBusDecay),
+      ppuOamDecay_(config.ppuOamDecay),
       audioRate_(config.audioRate) {
+  // Every row of OAM holds from power-on for the config's count (PpuState::oamRowDecay).
+  if (ppuOamDecay_ != 0) {
+    state_.ppu.oamRowDecay.fill(static_cast<std::uint32_t>(ppuOamDecay_ / kMasterCyclesPerDot));
+  }
   if (config.region != Region::Ntsc) {
     throw std::invalid_argument("PAL and Dendy are not built; NTSC is");
   }
@@ -306,10 +311,12 @@ std::uint8_t Nes::accessCycle() const noexcept {
 }
 
 PpuInputs Nes::ppuInputs() noexcept {
-  return PpuInputs{state_.board, cartridge_, state_.chrRam,
+  PpuInputs inputs{state_.board, cartridge_, state_.chrRam,
                    static_cast<std::uint32_t>(ppuOpenBusDecay_ / kMasterCyclesPerDot),
                    frameObserver_ != nullptr ? std::span<std::uint16_t>(picture_)
                                              : std::span<std::uint16_t>{}};
+  inputs.oamDecayDots = static_cast<std::uint32_t>(ppuOamDecay_ / kMasterCyclesPerDot);
+  return inputs;
 }
 
 Nes::Target Nes::decode(std::uint16_t address) noexcept {

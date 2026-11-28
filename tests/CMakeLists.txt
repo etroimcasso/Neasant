@@ -253,3 +253,24 @@ target_compile_definitions(ppu_sprites_test PRIVATE
 # The authored-image helpers are the machine tests'.
 neasant_add_test(ppu_bus_test ppu/bus_test.cpp)
 target_include_directories(ppu_bus_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/nes)
+
+# The ports written while the chip renders: on a bare chip a $2001 write reaching the
+# picture, greyscale on its second dot, emphasis on its third and the rendering bits'
+# choice of pixel on its fourth or fifth by alignment and direction; a $2006 second write
+# loading v on its third dot with the stepped component of v and t ANDed; a $2007 access
+# while rendering making no access and stepping coarse X and Y together; a $2004 write
+# while rendering landing on its third dot as the byte on the OAM bus with a step of the
+# address; the pre-render line's dot 0 copying the OAM address's row over the pointer's;
+# the pointer through a line and where rendering stops; rendering turned off copying the
+# pointer's row over the address's and leaving the address and the pointer as the chip
+# does, alignment by alignment; OAM's rows decaying after the machine's count. On the
+# machine the count in the config, and the picture programs measured against their
+# sources: blargg's nmi_sync demo, full_palette and full_palette_smooth, the scanline
+# program, and Fiskbit's oam_flicker_test, which NEASANT_DMC_PROGRAMS_DIR holds beside his
+# DMC programs; flowing_palette and demo_pal register and skip. NEASANT_NES_TEST_ROMS and
+# NEASANT_DMC_PROGRAMS_DIR with their require variables as the DMC test takes them.
+neasant_add_test(ppu_midframe_test ppu/midframe_test.cpp nes/rom_harness.cpp)
+target_include_directories(ppu_midframe_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/nes)
+target_compile_definitions(ppu_midframe_test PRIVATE
+  NEASANT_NES_TEST_ROMS="${NEASANT_NES_TEST_ROMS}"
+  NEASANT_DMC_PROGRAMS_DIR="${NEASANT_DMC_PROGRAMS_DIR}")

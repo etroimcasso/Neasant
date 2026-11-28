@@ -73,6 +73,11 @@ struct NesConfig {
   // power-on, $A00 counts of 15 CPU cycles, 38 400 CPU cycles (its source and its
   // author's description).
   std::uint32_t ppuOpenBusDecay = 460800;
+  // Master cycles a row of the PPU's OAM keeps its bytes after the chip last accessed it
+  // before they decay to zero; 0 keeps them for ever. The hardware's time is at least a
+  // vertical blank, about 1.3 ms, "but not much longer", and varies with the console and
+  // its temperature (NESdev wiki, "PPU OAM", Dynamic RAM decay), so none is the default.
+  std::uint32_t ppuOamDecay = 0;
   // The constant the CPU's ANE and LXA OR into the accumulator, which the hardware leaves
   // to the chip and its conditions (64doc, "6510/8502 Undocumented Commands"; No More
   // Secrets, "'Magic Constant' group"). The default is the 2A03's measured value: blargg's
@@ -353,6 +358,7 @@ class Nes {
   [[nodiscard]] Region region() const noexcept { return region_; }
   [[nodiscard]] std::uint8_t alignment() const noexcept { return alignment_; }
   [[nodiscard]] std::uint32_t ppuOpenBusDecay() const noexcept { return ppuOpenBusDecay_; }
+  [[nodiscard]] std::uint32_t ppuOamDecay() const noexcept { return ppuOamDecay_; }
   [[nodiscard]] std::uint8_t unstableConstant() const noexcept { return cpu_.unstableConstant(); }
   [[nodiscard]] std::uint32_t audioRate() const noexcept { return audioRate_; }
 
@@ -528,6 +534,7 @@ class Nes {
   Region region_;
   std::uint8_t alignment_;
   std::uint32_t ppuOpenBusDecay_;
+  std::uint32_t ppuOamDecay_;
   std::uint32_t audioRate_;
   BusObserver* observer_ = nullptr;
   SaveObserver* saveObserver_ = nullptr;
