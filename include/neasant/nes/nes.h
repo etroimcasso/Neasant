@@ -63,9 +63,9 @@ struct NesConfig {
   // Cadence).
   std::uint8_t apuPhase = 0;
   // Whether the PPU's vertical-blank flag is set at power-on, which the hardware
-  // settles by chance; the flag is usually found set (NESdev wiki, "PPU power up
-  // state", Initial Register Values and the note on the VBL flag).
-  bool vblankAtPowerOn = true;
+  // settles by chance, the flag often found set (NESdev wiki, "PPU power up state",
+  // Initial Register Values and the note on the VBL flag); clear by default.
+  bool vblankAtPowerOn = false;
   // Master cycles a bit of the PPU's I/O bus keeps the value an access drove onto it
   // before it decays to zero; 0 keeps it for ever. The hardware's time is 3 to 30 ms,
   // shorter as the PPU warms (NESdev wiki, "PPU registers", MMIO registers); the default

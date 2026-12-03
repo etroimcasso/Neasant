@@ -445,7 +445,7 @@ TEST(NesBus, AnIndirectIndexedReadOfOpenBusAnswersThePointersHighByte) {
 TEST(NesBus, ThePpuPortsLoadAndAnswerOneLatch) {
   // NESdev wiki, "Open bus behavior", PPU open bus; "CPU memory map", the table; "PPU
   // registers", PPUSTATUS and The PPUDATA read buffer; "PPU power up state". The mirror
-  // $3F02 is $2002, answering the vertical-blank flag, set at power-on by default, over
+  // $3F02 is $2002, answering the vertical-blank flag, clear at power-on by default, over
   // the latch's low five bits; $2007 answers the read buffer, held at zero through the
   // warm-up, and loads it into the latch.
   // LDA #$AA; STA $2005; LDA $2001; LDX $4018; LDY $3F02; LDA #$BB; STA $2002; LDA $2007
@@ -453,7 +453,7 @@ TEST(NesBus, ThePpuPortsLoadAndAnswerOneLatch) {
                        0x02, 0x3F, 0xA9, 0xBB, 0x8D, 0x02, 0x20, 0xAD, 0x07, 0x20});
   stepCycles(m, 35);
   EXPECT_EQ(m.state().cpu.x, 0x40);  // the CPU's open bus, another latch
-  EXPECT_EQ(m.state().cpu.y, 0x8A);  // $80 | ($AA & $1F)
+  EXPECT_EQ(m.state().cpu.y, 0x0A);  // $00 | ($AA & $1F)
   EXPECT_EQ(m.state().cpu.a, 0x00);  // the write to $2002 loaded $BB; $2007 answers 0
   EXPECT_EQ(m.state().ppu.ioLatch, 0x00);
 }

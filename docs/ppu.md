@@ -1828,7 +1828,7 @@ the rows are the "PPU frame timing" page's five outcomes in order; under the oth
 
 At power-on `$2000`, `$2001`, the OAM address, the scroll file, the read buffer and the I/O bus
 are 0, and the counter is at dot 0 of scanline 0 of an even frame. The vertical-blank flag is what
-`NesConfig::vblankAtPowerOn` says, usually set, and the three memories hold the seed, the
+`NesConfig::vblankAtPowerOn` says, clear by default, and the three memories hold the seed, the
 palette's entries kept to six bits. A warm-up window opens at power-on and at reset and closes at
 dot 1 of scanline 261, the chip's first pre-render line. While it stands, a write to `$2000`,
 `$2001`, `$2005` or `$2006` loads the I/O bus and does nothing else, the toggle does not move, and
@@ -1864,7 +1864,7 @@ on the internal reset signal.) A program that writes `$2000` and `$2001` in a lo
 std::vector<std::uint8_t> image = programImage({0xA9, 0x80, 0x8D, 0x00, 0x20, 0xA9, 0x1E, 0x8D,
                                                 0x01, 0x20, 0x4C, 0x00, 0x80});
 neasant::Nes machine(neasant::NesConfig{.rom = image});
-// machine.state().ppu.vblank == true and machine.state().ppu.warmingUp == true at power-on
+// machine.state().ppu.vblank == false and machine.state().ppu.warmingUp == true at power-on
 machine.run(29667u * 12u);
 // machine.state().ppu.ctrl == 0 and machine.state().ppu.mask == 0: every write so far ignored
 // machine.state().ppu.warmingUp == true
@@ -1992,8 +1992,10 @@ names ([the APU page](apu.md#testing-against-the-programs)).
 - **`$2004` writes step the address and reads do not.**
 - **A sprite's byte 2 reads back five bits.** `$2004` answers bits 4–2 clear; `oam` keeps the
   byte as written.
-- **The vertical-blank flag is set at power-on by default.** `vblankAtPowerOn` clears it; a
-  program that waits for the flag to clear first is waiting on this field.
+- **The vertical-blank flag is clear at power-on by default.** `vblankAtPowerOn` sets it; with
+  it set, a program that waits for the flag twice without reading `$2002` first passes its
+  first wait at once and its second at the first vertical blank, and a write to `$2000` or
+  `$2006` it makes then lands inside the warm-up window and is lost.
 - **A read of `$2002` on the dot before the set reads 0 and loses the frame's flag.** The NMI is
   lost with it.
 - **`$3F10` is `$3F00`.** The four sprite palettes' entry 0 are the background palettes'.

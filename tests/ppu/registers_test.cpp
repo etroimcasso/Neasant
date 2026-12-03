@@ -901,7 +901,7 @@ TEST(PpuPowerOn, PowerOnIsTheDocumentedState) {
   const PpuState& p = m.state().ppu;
   EXPECT_EQ(p.ctrl, 0);
   EXPECT_EQ(p.mask, 0);
-  EXPECT_TRUE(p.vblank);
+  EXPECT_FALSE(p.vblank);
   EXPECT_EQ(p.oamAddr, 0);
   EXPECT_EQ(p.v, 0);
   EXPECT_EQ(p.t, 0);
@@ -921,9 +921,9 @@ TEST(PpuPowerOn, PowerOnIsTheDocumentedState) {
   EXPECT_EQ(p.oam[1], 0x34);
   EXPECT_EQ(p.oam[255], 0x12);  // 255 mod 3 is 0
 
-  const Nes z(NesConfig{.rom = image, .vblankAtPowerOn = false});
+  const Nes z(NesConfig{.rom = image, .vblankAtPowerOn = true});
   const PpuState& zp = z.state().ppu;
-  EXPECT_FALSE(zp.vblank);
+  EXPECT_TRUE(zp.vblank);
   const auto zero = [](std::uint8_t byte) { return byte == 0; };
   EXPECT_TRUE(std::all_of(zp.palette.begin(), zp.palette.end(), zero));
   EXPECT_TRUE(std::all_of(zp.oam.begin(), zp.oam.end(), zero));

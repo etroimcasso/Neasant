@@ -121,9 +121,9 @@ struct NesConfig {
   // Cadence).
   std::uint8_t apuPhase = 0;
   // Whether the PPU's vertical-blank flag is set at power-on, which the hardware
-  // settles by chance; the flag is usually found set (NESdev wiki, "PPU power up
-  // state", Initial Register Values and the note on the VBL flag).
-  bool vblankAtPowerOn = true;
+  // settles by chance, the flag often found set (NESdev wiki, "PPU power up state",
+  // Initial Register Values and the note on the VBL flag); clear by default.
+  bool vblankAtPowerOn = false;
   // Master cycles a bit of the PPU's I/O bus keeps the value an access drove onto it
   // before it decays to zero; 0 keeps it for ever. The hardware's time is 3 to 30 ms,
   // shorter as the PPU warms (NESdev wiki, "PPU registers", MMIO registers); the default
@@ -170,7 +170,10 @@ struct NesConfig {
   whether an OAM DMA transfer takes 513 or 514 cycles
   ([OAM DMA and the DMC's fetch](#oam-dma-and-the-dmcs-fetch)).
 - `vblankAtPowerOn` is the vertical-blank flag's value at power-on, random on the hardware and
-  usually found set (NESdev wiki, "PPU power up state", the note on the VBL flag).
+  often found set (NESdev wiki, "PPU power up state", the note on the VBL flag); clear by
+  default, so a program that waits for the flag twice from power-on waits out the first
+  vertical blank and its writes to the gated ports land after the warm-up window
+  ([the PPU page's power-on section](ppu.md#power-on-reset-and-the-warm-up)).
 - `ppuOpenBusDecay` is how long a bit of the PPU's I/O bus keeps a value, in master cycles, 0
   for ever. The default is a reading of an NTSC NES at power-on, which
   [the PPU page's I/O bus section](ppu.md#the-io-bus) gives with its measurement.
