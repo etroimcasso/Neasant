@@ -7,6 +7,7 @@ that wants the same capability links that target and calls what the tool calls.
 | Directory | Library | Command line | Page |
 |---|---|---|---|
 | [`render/`](render/README.md) | `neasant_render` | `nes_render` | [apu.md](../docs/apu.md) |
+| [`picture/`](picture/README.md) | `neasant_picture` | `nes_picture` | [ppu.md](../docs/ppu.md#the-picture) |
 
 ## Contents
 
@@ -22,13 +23,15 @@ tool is its own target:
 
 ```
 cmake --build build --config Release --target nes_render
+cmake --build build --config Release --target nes_picture
 ```
 
-The binary lands in `build/tools/render/`, or in `build\tools\render\Release\` on Windows.
-Keep `--config Release` there: a Visual Studio build is `Debug` without it.
+The binaries land in `build/tools/render/` and `build/tools/picture/`, or under
+`build\tools\<tool>\Release\` on Windows. Keep `--config Release` there: a Visual Studio build
+is `Debug` without it.
 
-`tools/` is on the public include path of `neasant_render`, so its header is included by
-directory: `render/wav_writer.h`.
+`tools/` is on the public include path of each tool's library, so a header is included by
+directory: `render/wav_writer.h`, `picture/bmp_writer.h`.
 
 ## See also
 

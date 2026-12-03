@@ -274,3 +274,24 @@ target_include_directories(ppu_midframe_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}
 target_compile_definitions(ppu_midframe_test PRIVATE
   NEASANT_NES_TEST_ROMS="${NEASANT_NES_TEST_ROMS}"
   NEASANT_DMC_PROGRAMS_DIR="${NEASANT_DMC_PROGRAMS_DIR}")
+
+# The palette decoder: the built-in table at the measured levels, grey down its first
+# column, black in its last two under every mask, the twelve hues and each emphasis mask's
+# tint; a host's table of each length, a 64-entry table's other masks derived through the
+# signal, and the refusal of another length; a palette as a value and its table round-
+# tripped; a picture decoded into a caller's buffer and a short buffer refused.
+neasant_add_test(palette_test palette/palette_test.cpp)
+target_link_libraries(palette_test PRIVATE neasant::palette)
+
+# The still-picture tool: the BMP writer's two headers byte by byte, the rows from the
+# bottom up as blue, green, red and run out to four bytes, the chip's picture's size, no
+# dots, and a buffer of another size refused; and a cartridge run as nes_picture runs it,
+# the pictures counted, the frame count choosing the picture, a dot through the built-in
+# table and through a 64-entry table, the same bytes twice; and the two shipped palette
+# files under palettes/, the default equal to the built-in table and the no-setup table
+# at its levels. The authored-image helpers are the machine tests'.
+neasant_add_test(picture_test tools/picture_test.cpp)
+target_link_libraries(picture_test PRIVATE neasant_picture neasant::palette)
+target_include_directories(picture_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/nes)
+target_compile_definitions(picture_test PRIVATE
+  NEASANT_PALETTES_DIR="${PROJECT_SOURCE_DIR}/palettes")

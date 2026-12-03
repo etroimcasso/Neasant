@@ -3,8 +3,9 @@
 // The picture the machine hands to a host that watches it: one value a dot, 256 across
 // and 240 down, as the PPU resolves it, and the observer the machine hands each picture
 // to. A dot's value is the chip's own output for that position, a palette entry and the
-// three emphasis bits, and a host decodes the pair into a colour with a palette table of
-// its own; no colour is made here.
+// three emphasis bits; the palette decoder (`neasant/palette/palette.h`, a library beside
+// the core) or a table of the host's own turns the pair into a colour, and none is made
+// here.
 
 #include "neasant/nes/clock.h"
 

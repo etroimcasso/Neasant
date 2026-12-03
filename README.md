@@ -34,15 +34,18 @@ embeddable. Pronounced "NESn't," like Peasant with an N.
 
 The CPU, the machine around it, the APU and the cartridge are built and documented; the PPU holds
 its register file, its frame timing, the background, the sprites and the picture it draws of them,
-and NROM is the one board. A command-line tool, `nes_render`, writes a cartridge's sound as a WAV
-file ([tools](tools/README.md)). This table gains a row's link and description as each component
-lands.
+and NROM is the one board. The palette decoder, a second library beside the core, turns the
+picture's dots into colour with a table decoded from the chip's measured output or a `.pal` table
+of the host's own. Two command-line tools, `nes_render` and `nes_picture`, write a cartridge's
+sound as a WAV file and one of its pictures as a BMP file ([tools](tools/README.md)). This table
+gains a row's link and description as each component lands.
 
 | Component | Status |
 |---|---|
 | [6502 CPU core](docs/6502-cpu.md) | **complete** — 256 opcodes, cycle-stepped, every cycle checked against the SingleStepTests nes6502 vectors; the reset, interrupt and RDY-halt sequences cycle by cycle |
 | [Machine (bus, RAM, cartridge boundary, controllers)](docs/nes-machine.md) | **complete** — the master-cycle budget, the console's bus and open bus, the two controller ports, OAM DMA, the bus, save and frame observers, snapshot and restore; the CPU's, the APU's and the PPU's self-checking test programs pass on it |
 | [PPU](docs/ppu.md) | **in progress** — the register file, the frame's timing and the NMI, the background fetched through the board and scrolled, the sprites found a line ahead with sprite 0 hit and the overflow flag, and the picture, 9-bit dots handed to a frame observer, with the ports written mid-frame landing on the chip's own dots; blargg's PPU, sprite hit, sprite overflow and picture programs pass |
+| Palette decoder | **complete for NTSC** — the built-in table decoded from the 2C02's measured output levels, a `.pal` table of 64 or 512 entries of the host's own, a picture decoded into the host's buffer, the two palette files under `palettes/`; the PAL table lands with the PAL variants |
 | [APU](docs/apu.md) | **complete** — the frame counter with its interrupt on the CPU's IRQ line, the length counters, the status register, the pulse, triangle and noise channels, the DMC with its sample fetch through the DMA unit, the mixer, the console's output filters and the samples a host drains at the rate it names; blargg's APU, DMC and mixer test programs pass; [where the documents disagree](docs/apu-behavior.md) |
 | [Mappers](docs/nes-cartridge.md) | **in progress** — the cartridge as a value, the pin-level board boundary, NROM |
 | Peripherals | **not started** |
@@ -64,10 +67,12 @@ ctest --test-dir build
 ### The tools
 
 The build also makes the command-line tools. `nes_render` runs a cartridge from power-on and
-writes its sound as a WAV file:
+writes its sound as a WAV file; `nes_picture` runs one and writes the picture its PPU finishes on a
+given frame as a BMP file, through the palette decoder:
 
 ```
 build/tools/render/nes_render game.nes --seconds 30 -o game.wav
+build/tools/picture/nes_picture game.nes --frames 300 -o game.bmp
 ```
 
 [tools/README.md](tools/README.md) lists the tools and the libraries behind them.
@@ -81,6 +86,8 @@ the tools are off when the library is built inside a parent project.
 add_subdirectory(neasant)
 target_link_libraries(your_target PRIVATE neasant::neasant)
 ```
+
+The palette decoder is its own target, `neasant::palette`, linked by a host that wants colour.
 
 ### The test data
 

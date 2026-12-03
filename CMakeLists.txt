@@ -81,6 +81,25 @@ if(NOT MSVC)
   target_compile_options(neasant PRIVATE -ffunction-sections -fdata-sections)
 endif()
 
+# ── The palette decoder ─────────────────────────────────────────────────────
+# A second library beside the core: the palette decoder turns the picture's
+# dots into colour. It includes nothing of the core but the dot's layout, and
+# the core neither includes nor links it.
+add_library(neasant_palette STATIC
+  src/palette/palette.cpp
+)
+add_library(neasant::palette ALIAS neasant_palette)
+
+target_include_directories(neasant_palette PUBLIC
+  $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>
+)
+target_compile_features(neasant_palette PUBLIC cxx_std_20)
+target_compile_options(neasant_palette PRIVATE ${NEASANT_WARNING_FLAGS})
+
+if(NOT MSVC)
+  target_compile_options(neasant_palette PRIVATE -ffunction-sections -fdata-sections)
+endif()
+
 # ── Tools ───────────────────────────────────────────────────────────────────
 # The command-line tools and the libraries behind them. The suite links those
 # libraries, so the tools build whenever it does.
