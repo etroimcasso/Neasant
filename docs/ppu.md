@@ -18,7 +18,9 @@ multiplexer, setting sprite 0 hit and the overflow flag beside; with rendering d
 position is the backdrop, or the palette entry `v` points at; either way under greyscale and
 emphasis. The chip's state is one value inside [the machine's](nes-machine.md), `state().ppu`, and
 the machine runs its dots and hands the picture to [its frame
-observer](nes-machine.md#the-frame-observer).
+observer](nes-machine.md#the-frame-observer). Where the published documentation is silent, or two
+sources disagree, [PPU behavior and provenance](ppu-behavior.md) records what the chip does and what
+settles each case.
 
 The status table in the [README](../README.md) is the component's status row.
 
@@ -867,7 +869,8 @@ page](nes-cartridge.md#the-pins)). `addressPins` holds the lines as the chip las
 `addressLatch` the console's latch, the low eight bits an access's first dot put there: only an
 access's first dot, ALE, captures it. On a dot the chip makes no access on — rendering disabled,
 scanlines 240 to 260 but for dot 0 of 240, and dot 0 of the pre-render line — the lines carry
-the low 14 bits of `v`, taking a new value on the dot after `v` changes, and the latch keeps its
+the low 14 bits of `v` as the dot leaves it, a `$2006` load's value on the
+load's own dot and a `$2007` access's step on the dot after its strobe, and the latch keeps its
 byte (NESdev wiki, "PPU rendering", PPU address bus contents; "PPU pinout", Signal descriptions;
 Visual 2C02).
 
@@ -1435,12 +1438,13 @@ neasant::ppuTickDot(chip, false, held);
 
 ### What a dot holds
 
-A dot's value is what the chip drives its video output with for that position: bits 5–0 the
-palette entry, with greyscale applied, and bits 8–6 `$2001`'s emphasis bits, bit 6 red, bit 7
-green and bit 8 blue; bits 15–9 are 0. `dotEntry` and `dotEmphasis` take the two apart, the
-emphasis as bit 0 red, bit 1 green, bit 2 blue. The value is a palette entry and a tint, not a
-colour: a host decodes the pair with a palette table of its own (NESdev wiki, "PPU registers",
-PPUMASK, Color control; "PPU palettes").
+A dot's value is what the chip drives its video output with for that position: bits 5–0 the palette
+entry, with greyscale applied, and bits 8–6 `$2001`'s emphasis bits, bit 6 red, bit 7 green and bit
+8 blue; bits 15–9 are 0. `dotEntry` and `dotEmphasis` take the two apart, the emphasis as bit 0 red,
+bit 1 green, bit 2 blue. The value is a palette entry and a tint: [the palette
+decoder](palette-decoder.md), a library beside the core, or a table of the host's own turns the pair
+into a colour, and the chip makes none (NESdev wiki, "PPU registers", PPUMASK, Color control; "PPU
+palettes").
 
 ```cpp
 inline constexpr unsigned kPictureWidth = 256;
@@ -1841,7 +1845,8 @@ registers", the opening paragraph).
 |---|---|---|
 | `ctrl`, `mask` | 0 | 0 |
 | `maskBefore`, `maskLag` | 0, 0 | 0, 0 |
-| the picture's readers, `greyBefore` to `layerLag` | 0 | 0 |
+| the picture's readers' counts, `greyLag`, `emphasisLag`, `pictureMaskLag`, `layerLag` | 0 | 0 |
+| their copies of the bits before a write, `greyBefore`, `emphasisBefore`, `pictureMaskBefore`, `layerBefore` | 0 | kept, and read by nothing while the counts are 0 |
 | `oamWriteLag`, `oamSwitchLag`, `oamSwitchCycle` | 0 | 0 |
 | `vblank` | `vblankAtPowerOn` | kept |
 | `oamAddr` | 0 | kept |
@@ -1970,6 +1975,36 @@ built with a count. `demo_pal` skips naming the PAL region, and `flowing_palette
 source, skips naming it. `oam_flicker_test` is read from the directory `NEASANT_DMC_PROGRAMS_DIR`
 names ([the APU page](apu.md#testing-against-the-programs)).
 
+The hand-derived suites, by executable:
+
+- `ppu_registers_test` — the ports, the scroll file, `$2007`, the palette, OAM, the warm-up,
+  the frame, the NMI, the `$2002` race by alignment, and the bus decay.
+- `ppu_programs_test` — the register file's programs above, a sprite's byte 2 read as five
+  bits, and a `$2001` write reaching the odd frame's skip on its third dot.
+- `ppu_picture_test` — on the bare chip, the dot each position is resolved on, the backdrop
+  and `v`'s entry, greyscale and emphasis; on the machine, the frame observer's report, its
+  drops, a throw, a picture watched and unwatched, a copy, and whole pictures.
+- `ppu_background_test` — on the bare chip, a tile's accesses dot by dot, a line's eights,
+  dot 0 and the skip, `v`'s moves, the shift registers, the pixel, rendering disabled and the
+  `$2001` lag; in the machine's picture, tiles, attributes, scroll, the seams, the left
+  column, a program through the ports, and two machines equal.
+- `ppu_sprites_test` — on the bare chip, the clear, the evaluation dot by dot, the overflow
+  flag and the diagonal search, the OAM address, the units' loads, flips and 8x16,
+  transparent slots, the multiplexer, sprite 0 hit, the flags and `$2004`; in the machine's
+  picture, the sprites drawn; and the sprite hit and sprite overflow programs above.
+- `ppu_bus_test` — on the bare chip, the lines following `v`, a `$2007` access's address and
+  strobe dots, the palette's strobes, two accesses on adjacent cycles meeting or dropped, a
+  dot's first master cycle, the warm-up, reset, dot 0 and the pre-render line, address line
+  13's rises and the pre-render line's sprite rows; on the machine, the access's master cycle
+  by alignment and a snapshot carrying an access.
+- `ppu_midframe_test` — on the bare chip, `$2001`'s readers of the picture by alignment, the
+  `$2006` load, `$2007` and `$2004` while rendering, the row copy on the pre-render line, the
+  pointer, rendering turned off by alignment, and OAM's decay; on the machine, OAM's decay
+  count; and the picture programs above, each against its source.
+
+Every value they assert is read from a document named under [Sources](#sources), or is
+derived from a program's own source.
+
 ## Gotchas
 
 - **Four ports ignore writes until the first pre-render line.** `$2000`, `$2001`, `$2005` and
@@ -2052,127 +2087,99 @@ names ([the APU page](apu.md#testing-against-the-programs)).
 
 What the code does at each point below is fixed and tested; what the hardware does is not settled
 by the documents the chip is built from.
+[PPU behavior and provenance](ppu-behavior.md#what-remains-open) carries the documents, the
+figures and what would settle each.
 
-1. **The flag against a read under alignments 1 to 3.** The race's outcomes under alignment 0 are
-   the "PPU frame timing" page's, and blargg's `ppu_vbl_nmi` and `vbl_nmi_timing`, which time the
-   flag to one PPU clock, pass under it. Under the other alignments a read loses the flag on two
-   dots where alignment 0 loses it on one, the outcome `02-vbl_set_time`'s readme reports on the
-   console "after some resets". The other alignments' remaining columns follow from the page's
-   statement that a CPU tick begins 0 to 3 master cycles before the nearest PPU tick and from the
-   "CPU pinout" page's M2 duty cycle, and are derived, not measured.
-2. **How wide the NMI suppression is.** The "PPU registers" page has the NMI suppressed by reads
-   landing on the following dot or two; the "PPU frame timing" page has the read on the set's dot
-   or one later. `06-suppression` and `5.nmi_suppression` measure the frame-timing page's two dots
-   on the console, and the chip gives them under alignment 0. Under alignments 1 to 3 the chip
-   suppresses on one dot, derived as item 1's columns are.
-3. **The chip while rendering, what is not carried.** The "PPU registers" page states behaviors
-   the chip does not carry: a `$2000` write landing across dots 257 and 258, which puts the open
-   bus into the register; the palette corruption when rendering is turned off with the low 14 bits
-   of `v` in `$3C00`–`$3FFF`; and, from the "PPU rendering" page, the shift registers shifting past
-   their loads when rendering is toggled inside a line, where here they neither shift nor load
-   while rendering is disabled. Each is stated by its page without the dot or the bytes.
-4. **The 2C02G's OAM corruption on `$2003` writes.** The "PPU registers" page's OAMADDR precautions
-   and the "Errata" page's OAM entry have a write to `$2003` copy one eight-byte row of OAM over
-   another on some CPU-PPU alignments, the source most often sprites 8 and 9. Visual 2C02 copies
-   the old address's row over the new one's for a write in the vertical blank under alignments 1
-   and 2, and under every alignment for a write inside a line's evaluation; `oam_read`'s readme
-   shows four patterns on the console and `oam_stress`'s has the console passing under one of its
-   four alignments, and neither pattern is the simulator's. A `$2003` write on this chip sets the
-   address and leaves OAM as it is, and both programs pass.
-5. **The bytes the console answers on the second of two adjacent `$2007` reads.**
-   `double_2007_read` has four outputs for its two-cycle read, one per alignment on the console:
-   `22` twice, the buffer as it stood, `02`, the address's low byte on the lines, and `32`, `$33`
-   with bit 0 still `$22`'s. The chip answers the buffer as it stood under every alignment, so it
-   prints the first two outputs' CRCs and never the other two; which alignment prints which on a
-   console is not known.
-6. **The top-loader's reset.** The "PPU power up state" page says the Famicom and NES-101 reset
-   the CPU alone; the machine's reset line resets both chips, the front-loader's.
-7. **The warm power-on.** The page's values for a console off under twenty seconds — PPUSTATUS
-   `$80`, OAMADDR `$2F` or `$01`, PPUADDR `$0001` — are not modelled; a host that wants them
-   writes the state.
-8. **The I/O bus's decay.** The "PPU registers" page gives 3 to 30 ms, sooner as the PPU warms,
-   and the `ppudecay` program's author reports his NTSC NES from about 21 ms at power-on to 19 ms
-   warm; the config holds one count for every bit, his power-on figure. No document the chip is
-   built from says which value a decayed bit takes or how the time differs from bit to bit; the
-   chip clears a decayed bit to 0 and ages every bit by the same count.
-9. **The palette read's revision.** The "PPU registers" page's immediate palette read is the
-   2C02G's and later; earlier revisions answered the read buffer. The chip is the 2C02G's and the
-   earlier answer is not selectable.
-10. **OAM's reads.** The `cpu_dummy_writes_oam` program needs reliable OAM reads, which its text
-    says is "often the case on emulators, but NOT on the real NES"; the "PPU registers" page puts
-    the console's unreliable reads down to the corruption by `$2003` writes, item 4's. The chip's
-    `$2004` answers every byte it holds, a sprite's byte 2 as five bits.
-11. **The dot a `$2001` write reaches the frame counter on.** `10-even_odd_timing` places it to one
-    PPU clock and passes on this chip under alignment 0 with the third dot after the access; the
-    "PPU registers" page gives approximately 3-4 dots after the write. The count is the same under
-    the other alignments, which the program is not run under. The fetches, the evaluation and the
-    units read the register as the skip does, and the picture's readers each on their own dot
-    ([$2001 and the picture](#2001-and-the-picture)).
-12. **Greyscale's dot.** blargg's `nmi_sync` demo draws its greyscale line from positions 80 and 81
-    on alternate frames on the console, as its readme says, which puts greyscale's reader on the
-    second dot after the write's access; Visual 2C02 has the greyscale gate one dot after the
-    register, the first dot. The chip follows the console's figure. A reading of the demo's own
-    write on the simulator would say whether the two differ or the readme's position is the
-    console's.
-13. **`v`'s move against an access on the same dot.** The "PPU rendering" page states one case: the
-    first nametable fetch after dot 256 has its low eight address bits from before dot 257's copy
-    and its high six from after it, and a read is made at the current high six bits. The chip
-    applies that order to every dot: the latch captures before `v` moves, and the high six lines and
-    a read are taken after. Only a write that changes `t` or `v` between the two dots of an access
-    reaches the difference; a reading of the address lines on Visual 2C02 would settle it.
-14. **Where the attribute byte's two bits are selected.** The "PPU rendering" page draws the
-    selection at the reload, and Brad Taylor's reference has the two bits selected as the byte is
-    latched, which the chip follows. The two differ only if bit 1 of `v`'s coarse X or of its coarse
-    Y changes between the read and the reload other than by the chip's own step.
-15. **The registers' decay.** The "PPU rendering" page has the fetch latches, the shift registers
-    and the 1-bit latches decay to 0 "on a time scale of probably around 2 frames"; here they hold
-    what they have for ever.
-16. **The pre-render line's units.** The address lines take 261 for the line there (Visual
-    2C02), so a $FF slot's addresses carry row 6 flipped to 1 and a sprite scanline 239 found row
-    261 less its Y, while the units load 0 as for a line of −1, which keeps the clear's slots and
-    Y = 239 off line 0 as the pages and `07.screen_bottom` have it. Whether the chip's units load
-    by that comparison or by another means the pins do not show.
-17. **The dot of the 2C02G's OAM copy.** The "PPU sprite evaluation" page's notes and the "PPU
-    registers" page's OAMADDR precautions put the copy of the eight bytes at `oamAddr & $F8` over
-    OAM's first eight at the start of a line's evaluation, tick 65; the "Errata" page's OAM entry
-    puts it on the pre-render line's dot 0, into the row the secondary pointer names, and Visual
-    2C02 shows that copy and none at dot 65. The chip copies on the pre-render line's dot 0 alone;
-    whether any 2C02 copies at dot 65 the pages do not settle.
-18. **The search after the ninth sprite.** The "PPU sprite evaluation" page's step 3a reads the
-    three bytes after the Y that sets the overflow flag and says nothing of what follows. The chip
-    ends the evaluation there, as it does when the pointer passes sprite 63: each remaining even dot
-    moves the pointer a sprite and copies nothing. Only the bytes `$2004` answers on those dots
-    differ from a search that went on.
-19. **Position 255.** The "PPU OAM" page has sprite 0 hit never set at position 255 for "an obscure
-    reason related to the pixel pipeline", and says no more; the chip skips the position by rule.
-    `06.right_edge` and `11.edge_timing` measure the edge on the console and pass.
-20. **The units on the dots no pixel is selected on.** Brad Taylor's reference has a unit's counter
-    decremented every time the PPU renders a pixel, the first 256 clocks of a scanline. The chip
-    steps the units on dots 2–257 of the picture's lines, as each position is selected, and not on
-    dots 322–337 or on the pre-render line, where the background's registers shift and no pixel is
-    selected. Dots 257–320 reload every unit before anything it held could show, so the difference
-    reaches no picture.
-21. **Rendering turned on inside a line.** Visual 2C02 copies the OAM address's row over the
-    pointer's row as rendering turns on under alignments 0 and 1, on every dot read; blargg's
-    `sprite_overflow_tests`, `5.Emulator`, which turns rendering on at dot 35 of line 138 with the
-    pointer at 7, passes on the console and fails its third test with that copy, two of its nine
-    sprites moved. The chip makes no copy when rendering turns on; the two readings wait on a
-    measurement of the console.
-22. **A `$2007` write while the chip renders.** Visual 2C02 pulls `/WR` low with an address mixed
-    from the fetch's and `v`'s and a byte that is not the register's; the "PPU registers" page has
-    a write during rendering land at an unpredictable address. The chip lands nothing and steps
-    `v`.
-23. **The clear after a write on an odd dot under alignment 0.** The switch's step of one in place
-    of the first dot's step is read for a write inside the evaluation, on dot 101; for a write on
-    an odd dot of the clear under alignment 0 the simulator is not read, and the chip adds no step
-    there. The readings are of writes on dots 30, 100, 101, 280 and 330.
-24. **OAM's decayed bits.** The "PPU OAM" page has a row not refreshed "decay into random bits"
-    after "at least as long as an NTSC vertical blank interval (~1.3ms), but not much longer",
-    varying with temperature; the chip zeros a row whose count runs out and holds one count for
-    every row, 0 by default.
+1. **The flag against a read under alignments 1 to 3.** Derived from the "PPU frame timing"
+   page's sentence on the offset and from M2's duty, and measured on one row of
+   `02-vbl_set_time`; the chip loses the flag on two dots there where alignment 0 loses it on
+   one ([the race](ppu-behavior.md#the-2002-race-is-the-ppu-frame-timing-pages-under-alignment-0-and-derived-under-the-others)).
+2. **How wide the NMI suppression is.** Two dots under alignment 0, measured by
+   `06-suppression` and `5.nmi_suppression`; one under the others, derived
+   ([the suppression](ppu-behavior.md#the-nmi-is-suppressed-on-the-two-dots-the-ppu-frame-timing-page-gives-and-on-one-under-the-other-alignments)).
+3. **Four faults while rendering that their pages give without the dot.** The `$2000` write across
+   dots 257 and 258, the palette corruption when rendering turns off with `v` in `$3C00`–`$3FFF`,
+   the shift registers shifting past their loads when rendering is toggled inside a line, and the
+   first `$2005` write's fine X from the open bus: each stated by its page without the dot or the
+   bytes, and none built ([what remains open there](ppu-behavior.md#what-remains-open)).
+4. **The 2C02G's OAM corruption on `$2003` writes.** A write sets the address and changes no
+   byte of OAM: neither the simulator's rows nor `oam_read`'s four patterns are built, and
+   `oam_read` and `oam_stress` pass under every alignment
+   ([the case](ppu-behavior.md#a-2003-write-leaves-oam-as-it-is)).
+5. **The second of two adjacent `$2007` reads.** The chip answers the buffer as it stood under
+   every alignment, so `double_2007_read` prints two of its four CRCs and never the other two
+   ([the case](ppu-behavior.md#the-second-of-two-adjacent-2007-reads-answers-the-buffer-as-it-stood)).
+6. **The top-loader's reset.** The machine's reset line resets both chips, the front-loader's
+   ([the reset line](ppu-behavior.md#the-sprite-flags-the-oam-address-and-v-survive-the-reset-line)).
+7. **The warm power-on.** The "PPU power up state" page's values for a console off under
+   twenty seconds are not modelled; a host that wants them writes the state
+   ([what remains open there](ppu-behavior.md#what-remains-open)).
+8. **The I/O bus's decay.** One count for every bit, the `ppudecay` program's power-on
+   figure, and a decayed bit reads 0
+   ([the case](ppu-behavior.md#the-io-bus-decays-in-about-21-ms-one-count-for-every-bit)).
+9. **The palette read's revision.** The chip is the 2C02G's: a palette read answers at once,
+   and the earlier revisions' buffered answer is not selectable
+   ([what remains open there](ppu-behavior.md#what-remains-open)).
+10. **OAM's reads.** `$2004` answers every byte the chip holds, a sprite's byte 2 as five
+    bits; the console's unreliable reads the "PPU registers" page puts down to item 4's
+    corruption ([the case](ppu-behavior.md#a-2003-write-leaves-oam-as-it-is)).
+11. **The dot a `$2001` write reaches the frame counter on.** The third after the access,
+    which `10-even_odd_timing` places under alignment 0 and Visual 2C02 reads under every
+    alignment; the program is not run under the other three
+    ([the case](ppu-behavior.md#a-2001-write-reaches-the-frame-counter-on-the-third-dot-after-its-access)).
+12. **Greyscale's dot.** The second after the write's access, the console's figure from
+    `nmi_sync`'s demo, over the simulator's first
+    ([the case](ppu-behavior.md#greyscale-reaches-the-picture-on-the-second-dot-after-the-writes-access)).
+13. **`v`'s move against an access on the same dot.** The latch captures before `v` moves and
+    the high six lines and a read are taken after, on every dot; the "PPU rendering" page
+    states it for one
+    ([the case](ppu-behavior.md#v-moves-after-the-latch-captures-the-low-byte-and-before-the-high-six-lines-and-a-read)).
+14. **Where the attribute byte's two bits are selected.** As the byte is read, Brad Taylor's
+    statement; the "PPU rendering" page's drawing differs only when bit 1 of coarse X or of
+    coarse Y changes between the read and the reload other than by the chip's own step
+    ([the case](ppu-behavior.md#the-attribute-bytes-two-bits-are-selected-as-the-byte-is-read)).
+15. **The registers' decay.** The fetch latches, the shift registers and the 1-bit latches
+    hold what they have for ever; the "PPU rendering" page has them decay in about two frames
+    ([what remains open there](ppu-behavior.md#what-remains-open)).
+16. **The pre-render line's units.** The addresses take 261 for the line and the units load 0
+    as for a line of −1; whether the chip's units load by that comparison or by another means
+    the pins do not show
+    ([the case](ppu-behavior.md#the-pre-render-lines-sprite-fetches-take-261-for-the-line-and-the-units-load-as-for-a-line-of-1)).
+17. **The dot of the 2C02G's OAM copy.** The pre-render line's dot 0, into the row the
+    pointer names, and none on dot 65; whether any 2C02 copies at dot 65 the pages do not
+    settle
+    ([the case](ppu-behavior.md#the-2c02gs-row-copy-is-on-the-pre-render-lines-dot-0-into-the-pointers-row-and-none-on-dot-65)).
+18. **The search after the ninth sprite.** The evaluation ends after the ninth sprite's three
+    bytes; only the bytes `$2004` answers on the line's remaining dots would differ from a
+    search that went on
+    ([the case](ppu-behavior.md#the-overflow-flag-is-set-on-the-even-dot-the-ninth-sprites-y-is-acted-on)).
+19. **Position 255.** Sprite 0 hit is skipped there by rule, where the "PPU OAM" page gives
+    "an obscure reason related to the pixel pipeline"; `06.right_edge` and `11.edge_timing`
+    pass ([what remains open there](ppu-behavior.md#what-remains-open)).
+20. **The units on the dots no pixel is selected on.** The units step on dots 2–257 of the
+    picture's lines and not on dots 322–337 or the pre-render line; no picture differs
+    ([what remains open there](ppu-behavior.md#what-remains-open)).
+21. **Rendering turned on inside a line.** No row of OAM is copied, for `5.Emulator`'s pass on
+    the console, against the simulator's copy under alignments 0 and 1
+    ([the case](ppu-behavior.md#rendering-turned-on-inside-a-line-copies-no-row)).
+22. **A `$2007` write while the chip renders.** Nothing lands and `v` steps; the simulator
+    pulls `/WR` low with a mixed address and a byte that is not the register's
+    ([the case](ppu-behavior.md#a-2007-access-while-the-chip-renders-makes-no-access-and-steps-coarse-x-and-y-together)).
+23. **A write on an odd dot of the clear under alignment 0.** The switch adds no step of one
+    there; the readings are of dots 30, 100, 101, 280 and 330
+    ([the case](ppu-behavior.md#rendering-turned-off-inside-a-line-switches-the-chips-address-into-oam-and-copies-a-row-under-two-alignments)).
+24. **OAM's decayed bits and its figure.** A row whose count runs out reads as zeros, and no
+    count is the default
+    ([the case](ppu-behavior.md#oam-decays-only-as-the-config-says-to-zeros)).
+25. **The vertical-blank flag found set at power-on.** The default is clear; what a console
+    shows on a power-on that finds the flag set, where a title lands here on a field of zeros,
+    no document says
+    ([the case](ppu-behavior.md#the-vertical-blank-flag-is-clear-at-power-on-by-default)).
 
 ## See also
 
+- [PPU behavior and provenance](ppu-behavior.md) — where the documents are silent or disagree,
+  and what settles each case.
 - [The NES machine](nes-machine.md) — the cycle the dots run in, the alignment, the reset line,
   the observers.
 - [The cartridge](nes-cartridge.md) — the PPU pins, CHR ROM and RAM, the CIRAM lines.

@@ -1206,10 +1206,8 @@ The hand-derived suites, by executable:
 - `nes_machine_test` — construction and its refusals, the reset sequence, the budget and its
   overshoot, the bus decode with open bus, the reset line, snapshot and restore, and the clock
   values.
-- `ppu_registers_test` — the ports, the scroll file, `$2007`, the palette, OAM, the warm-up, the
-  frame, the NMI, the `$2002` race by alignment, and the bus decay.
-- `ppu_programs_test` — a sprite's byte 2 through `$2004` and the dot a `$2001` write reaches
-  the odd frame's skip on, beside the PPU's programs.
+- The PPU's seven suites, `ppu_registers_test` to `ppu_midframe_test`, are on
+  [its page](ppu.md#testing-against-the-programs).
 - `nes_input_dma_test` — the buttons, the strobe, the pads read bit by bit, the clock line, open
   bus, and OAM DMA at 513 and 514 cycles.
 - `nes_observers_test` — every access told with its kind, byte and source, the save report per
@@ -1298,7 +1296,8 @@ The APU's open points are on [its page](apu.md#what-remains-open).
   access carries.
 - [The cartridge](nes-cartridge.md) — the header, the pins and the board the bus reaches at
   `$4020-$FFFF`.
-- [The PPU](ppu.md) — the ports at `$2000-$2007`, the frame and the NMI.
+- [The PPU](ppu.md) — the ports at `$2000-$2007`, the frame, the picture and the NMI, and
+  [what its documents leave open](ppu-behavior.md).
 - [The APU](apu.md) — the chip `state().apu` holds, a cycle at a time, and [what its documents
   leave open](apu-behavior.md).
 

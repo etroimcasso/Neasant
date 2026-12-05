@@ -32,5 +32,7 @@ neasant::Palette palette{bytes};  // 192 or 1536 bytes; any other length throws
 
 ## See also
 
+- [docs/palette-decoder.md](../docs/palette-decoder.md): the decoder's page, and how the table
+  is derived from the measurement.
 - [tools/picture/README.md](../tools/picture/README.md): the still-picture tool.
 - [docs/ppu.md](../docs/ppu.md#the-picture): the picture and what a dot holds.

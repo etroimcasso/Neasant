@@ -26,7 +26,7 @@ a program shows what it shows while it waits, its title screen or its attract mo
 picture is the PPU's first frame from power-on, before most programs have drawn anything.
 
 Each dot of the picture is a palette entry and the three emphasis bits, and the file holds it
-decoded through the built-in NTSC table of the [palette decoder](../../include/neasant/palette/palette.h),
+decoded through the built-in NTSC table of the [palette decoder](../../docs/palette-decoder.md),
 or through the `.pal` file `--palette` names: 192 bytes, the 64 entries' red, green and blue
 under no emphasis, or 1536 bytes, the 64 entries under each of the eight emphasis masks in
 turn. The two files under [`palettes/`](../../palettes/README.md) are in that layout, and a
@@ -129,6 +129,7 @@ The library target is `neasant_picture`; `tools/` is on its public include path.
 ## See also
 
 - [docs/ppu.md](../../docs/ppu.md#the-picture): the picture and what a dot holds.
+- [docs/palette-decoder.md](../../docs/palette-decoder.md): the palette decoder and its table.
 - [docs/nes-machine.md](../../docs/nes-machine.md): the machine a cartridge is run on and
   its frame observer.
 - [palettes/README.md](../../palettes/README.md): the palette files that ship, and the
