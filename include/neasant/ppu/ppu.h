@@ -321,12 +321,12 @@ struct PpuState {
 // the dot under way that a CPU access to a port falls on, 0 to 3, which the machine
 // takes from its alignment and a bare chip's caller leaves at 1: at 0 the dot has not
 // ticked yet, a $2007 access counts one tick more to each of its dots, a $2004 write
-// while the chip renders lands a dot later and a $2001 write reaches the picture's choice
-// of pixel a dot later; at 3 a $2007 access of the same kind as one standing at its
-// address dot is dropped (PpuDataAccess); at 2 and 3 a $2001 write that enables
-// rendering reaches the picture's choice a dot later. Last, the dots a row of OAM holds
-// its bytes after the chip last accessed it, from the machine's config, 0 holding them
-// for ever.
+// while the chip renders lands a dot later, and a $2001 write reaches the picture's choice
+// of pixel and the pixel's selection's two layers' bits a dot later; at 3 a $2007 access
+// of the same kind as one standing at its address dot is dropped (PpuDataAccess); at 2
+// and 3 a $2001 write that enables rendering reaches the picture's choice a dot later.
+// Last, the dots a row of OAM holds its bytes after the chip last accessed it, from the
+// machine's config, 0 holding them for ever.
 struct PpuInputs {
   Board& board;
   const Cartridge& cartridge;

@@ -745,18 +745,20 @@ void evaluateEven(PpuState& state) noexcept {
 // The sprites' work on a dot of a rendered scanline, after the background's, as the chip
 // accesses OAM and secondary OAM. On scanlines 0-239: dots 1-64 clear secondary OAM, each
 // odd dot putting $FF on the OAM bus and each even dot writing it to the next byte, and
-// dot 1 clears sprite 0's flag for the next line; dot 65 begins the evaluation at the
-// first free byte and, the chip being a 2C02G, copies the eight-byte row of OAM the OAM
-// address is in over OAM's first eight bytes when the address is 8 or more; each odd dot
-// of 65-255 reads OAM at the OAM address onto the bus, and each even dot of 66-256 takes
-// the evaluation's step. On scanlines 0-239 and 261: dots 257-320 hold the OAM address
-// at 0 and read each slot of secondary OAM onto the bus, its four bytes on the first four
-// dots of its eight and its X on the other four, the attribute into the slot's unit on
-// the third dot and the X into its counter on the fourth, and dot 257 takes sprite 0's
-// flag for the line from the one the evaluation set; dots 321-340 read the first byte of
-// secondary OAM, as dot 0 of scanlines 0-240 does (NESdev wiki, "PPU sprite evaluation",
-// Details and Notes; "PPU rendering", Cycles 257-320; "PPU registers", OAMADDR, Values
-// during rendering and OAMADDR precautions; "PPU OAM", Internal operation).
+// dot 1 clears sprite 0's flag for the next line; dot 65 begins the evaluation at the OAM
+// address with the pointer back at secondary OAM's first byte; each odd dot of 65-255 reads
+// OAM at the OAM address onto the bus, and each even dot of 66-256 takes the evaluation's
+// step. On scanlines 0-239 and 261: dots 257-320 hold the OAM address at 0 and read each
+// slot of secondary OAM onto the bus, its four bytes on the first four dots of its eight
+// and its X on the other four, the attribute into the slot's unit on the third dot and the
+// X into its counter on the fourth, and dot 257 takes sprite 0's flag for the line from the
+// one the evaluation set; dots 321-340 read the first byte of secondary OAM, as dot 0 of
+// scanlines 0-240 does. `oamWriteLands` is a $2004 write landing on this dot
+// (PpuState::oamWriteLag); `stepOfOne` and `noStep` are the switch's work on an even dot,
+// a step of one in place of the evaluation's or the clear's step and that step withheld
+// (PpuState::oamSwitchLag) (NESdev wiki, "PPU sprite evaluation", Details; "PPU
+// rendering", Cycles 257-320; "PPU registers", OAMADDR, Values during rendering; "PPU OAM",
+// Internal operation).
 void spriteDot(PpuState& state, const PpuInputs& inputs, bool oamWriteLands, bool stepOfOne,
                bool noStep) noexcept {
   const std::uint16_t dot = state.dot;
