@@ -26,6 +26,9 @@ set(NEASANT_NES_TEST_ROMS "" CACHE PATH
 set(NEASANT_DMC_PROGRAMS_DIR "" CACHE PATH
     "Directory holding Fiskbit's dmc_dma_start_test/ and dmc_dma_start_test_v2/ and Damian Yerrick's dpcmletterbox/, each with its ROM; empty skips their cases")
 
+set(NEASANT_240P_SUITE_DIR "" CACHE PATH
+    "Directory holding the 240p Test Suite's NES release, 240pee.nes version 0.23; empty skips its cases")
+
 # ── Build type ──────────────────────────────────────────────────────────────
 # A build is optimized by default. Debug is an explicit, temporary opt-in.
 if(NEASANT_IS_TOP_LEVEL AND NOT CMAKE_CONFIGURATION_TYPES AND NOT CMAKE_BUILD_TYPE)
@@ -63,6 +66,7 @@ add_library(neasant STATIC
   src/nes/cartridge.cpp
   src/nes/board.cpp
   src/mappers/nrom.cpp
+  src/mappers/uxrom.cpp
   src/ppu/ppu.cpp
   src/apu/apu.cpp
   src/nes/nes.cpp

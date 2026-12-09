@@ -212,8 +212,8 @@ fields are checked first, then the image, then the board:
 | a header with a trainer | `a trainer is not supported` |
 | a Vs. System, PlayChoice-10 or extended-console image | `a Vs. System image is not supported; NES and Famicom images are`, and likewise for the other two |
 | an image shorter than its header's sizes | `the image is 16384 bytes short of the header's sizes` |
-| a mapper the registry does not hold | `mapper 4 is not built; NROM (0) is` |
-| a cartridge NROM cannot carry | the board's refusal, naming the figure ([the cartridge page](nes-cartridge.md#what-is-refused)) |
+| a mapper the registry does not hold | `mapper 4 is not built; NROM (0) and UxROM (2) are` |
+| a cartridge its board cannot carry | the board's refusal, naming the figure ([the cartridge page](nes-cartridge.md#what-is-refused)) |
 
 A message carries the figure the config or the image holds; the figures above are one case each.
 Two of the refusals:
@@ -228,7 +228,7 @@ try {
 try {
   neasant::Nes mmc3(neasant::NesConfig{.rom = image, .mapper = 4});
 } catch (const std::invalid_argument& refusal) {
-  // refusal.what() is "mapper 4 is not built; NROM (0) is"
+  // refusal.what() is "mapper 4 is not built; NROM (0) and UxROM (2) are"
 }
 ```
 
@@ -1199,10 +1199,17 @@ run regardless; with the path and a file absent, the case skips naming the file.
 `NEASANT_REQUIRE_NES_TEST_ROMS=1` turns either skip into a failure, so an environment that means
 to run the programs cannot report green without them.
 
+The 240p Test Suite's NES release, `240pee.nes` version 0.23, is read from the directory
+`NEASANT_240P_SUITE_DIR` names on the same terms, with `NEASANT_REQUIRE_240P_SUITE=1`
+turning its skip into a failure.
+
 The hand-derived suites, by executable:
 
 - `nes_cartridge_test` — both header formats byte by byte, the cartridge value and its
   overrides, every refusal by its message, and NROM on the pins.
+- `nes_uxrom_test` — UxROM on the pins and on the machine, the 240p Test Suite booted to its
+  credits screen, and its patterns driven through the pads and compared against the suite's
+  source ([the PPU page](ppu.md#testing-against-the-programs)).
 - `nes_machine_test` — construction and its refusals, the reset sequence, the budget and its
   overshoot, the bus decode with open bus, the reset line, snapshot and restore, and the clock
   values.

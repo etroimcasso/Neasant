@@ -7,6 +7,7 @@
 // presented as it happens, and the board answers on the lines.
 
 #include "neasant/mappers/nrom.h"
+#include "neasant/mappers/uxrom.h"
 #include "neasant/nes/cartridge.h"
 
 #include <cstdint>
@@ -15,7 +16,7 @@
 
 namespace neasant {
 
-using Board = std::variant<Nrom>;
+using Board = std::variant<Nrom, Uxrom>;
 
 // The board a cartridge's mapper number names, ready to answer. Throws
 // std::invalid_argument for a mapper that is not built, and for a cartridge whose sizes

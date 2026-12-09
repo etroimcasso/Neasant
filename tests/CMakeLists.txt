@@ -71,6 +71,22 @@ neasant_add_test(cpu_unofficial_test cpu/unofficial_test.cpp cpu/vector_harness.
 # the overrides applied, the refusals, and NROM answering on the CPU and PPU pins.
 neasant_add_test(nes_cartridge_test nes/cartridge_test.cpp)
 
+# UxROM, mapper 2, on the pins: boardFor's acceptance of every shape and its refusals by
+# message, the bank select register at power-on and under a write anywhere in $8000-$FFFF,
+# the register holding the bits the ROM has banks for, the bus conflict's AND under
+# submappers 0 and 2 and its absence under 1, the last bank fixed, the PRG RAM window and
+# the open bus below it, CHR RAM and ROM, the CIRAM lines under each mirroring; on the
+# machine a program switching banks through the register, a snapshot carrying it and a
+# reset keeping it; and the 240p Test Suite booted to its credits screen, its register,
+# its two ports, its palette and its text tilemap read out of the state. The clone's two
+# builds register and skip, one with no source and one naming BNROM. NEASANT_NES_TEST_ROMS
+# as the CPU programs' test takes it; NEASANT_240P_SUITE_DIR with NEASANT_REQUIRE_240P_SUITE
+# on the same terms. The harness and the authored-image helpers are the machine tests'.
+neasant_add_test(nes_uxrom_test nes/uxrom_test.cpp nes/rom_harness.cpp)
+target_compile_definitions(nes_uxrom_test PRIVATE
+  NEASANT_NES_TEST_ROMS="${NEASANT_NES_TEST_ROMS}"
+  NEASANT_240P_SUITE_DIR="${NEASANT_240P_SUITE_DIR}")
+
 # The machine around the core: construction from a config value and its refusals, one
 # CPU cycle a step with the reset sequence over the first seven, the master-cycle budget
 # and its overshoot, the bus decode over work RAM, the cartridge, open bus, the PPU's

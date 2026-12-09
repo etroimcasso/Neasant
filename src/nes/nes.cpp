@@ -631,8 +631,8 @@ PpuDotEvent Nes::machineCycle() {
     state_.dotClock += kMasterCyclesPerDot;
   }
   apuTickCycle(state_.apu, state_.apuPhase);
-  // The output takes the level the tick left; the cartridge's level is 0, NROM carrying
-  // no sound hardware.
+  // The output takes the level the tick left; the cartridge's level is 0, neither board
+  // carrying sound hardware.
   if (const std::optional<std::int16_t> sample =
           apuDecimate(state_.apu, ApuInputs{.audioRate = audioRate_, .expansion = 0})) {
     frames_.push_back(*sample);

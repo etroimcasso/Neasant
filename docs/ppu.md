@@ -1975,6 +1975,22 @@ built with a count. `demo_pal` skips naming the PAL region, and `flowing_palette
 source, skips naming it. `oam_flicker_test` is read from the directory `NEASANT_DMC_PROGRAMS_DIR`
 names ([the APU page](apu.md#testing-against-the-programs)).
 
+The 240p Test Suite, Damian Yerrick's NES port of Artemio Urbina's suite, runs on UxROM
+([the cartridge page](nes-cartridge.md#uxrom)) and is driven from power-on through its menu
+to each still pattern with a whole pad a frame; the picture is then compared position by
+position against a derivation from the suite's own source, its rectangle lists through its
+fill engine, the palettes and pattern bytes each screen writes, and its standard tile sheet.
+PLUGE and its emphasis, the SMPTE bars and the bars on gray at both levels, the gradient bars
+with their pale sprites and their grid, colour bleed in its three shapes and flipped,
+full-screen stripes, the gray ramp, the solid colour screen white, windowed, black and red,
+the IRE rectangle after its text fades and under emphasis, chroma crosstalk with its cycling
+palette, convergence's grid, colour blocks and borders, and the sharpness brick wall are
+derived whole; the gradient bars' labels and the IRE's text while it shows, drawn with the
+suite's font, are left out, and the monoscope and the sharpness pattern itself, the suite's
+image files, are checked for their palettes and that every dot is one of their entries. The
+suite's release is read from the directory `NEASANT_240P_SUITE_DIR` names, in
+`nes_uxrom_test` ([the machine page](nes-machine.md#testing-against-the-programs)).
+
 The hand-derived suites, by executable:
 
 - `ppu_registers_test` — the ports, the scroll file, `$2007`, the palette, OAM, the warm-up,

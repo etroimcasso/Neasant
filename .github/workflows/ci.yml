@@ -21,6 +21,10 @@ env:
 # The self-checking test programs (christopherpow/nes-test-roms) are staged the same way,
 # once per runner at the commit the tests were read against, and
 # NEASANT_REQUIRE_NES_TEST_ROMS turns an absent or wrong clone into a failure.
+#
+# The 240p Test Suite's NES release (pinobatch/240p-test-mini v0.23) is staged by its
+# SHA-256 the same way, and NEASANT_REQUIRE_240P_SUITE turns an absent or different file
+# into a failure.
 
 jobs:
 
@@ -58,12 +62,27 @@ jobs:
           fi
           echo "NES_TEST_ROMS=$ROMS" >> "$GITHUB_ENV"
 
+      - name: Stage the 240p Test Suite
+        run: |
+          set -eo pipefail
+          SUITE="$HOME/neasant-240p-suite"
+          HASH=04f01d7372f66ea2befe325b9bd655a9fcc395a31fa46d9466286bb8f9d2e62e
+          have() { shasum -a 256 "$SUITE/240pee.nes" 2>/dev/null | cut -d' ' -f1; }
+          if [ "$(have)" != "$HASH" ]; then
+            rm -rf "$SUITE"
+            mkdir -p "$SUITE"
+            curl -sSL -o "$SUITE/240pee.nes" https://github.com/pinobatch/240p-test-mini/releases/download/v0.23/240pee.nes
+            [ "$(have)" = "$HASH" ]
+          fi
+          echo "SUITE_240P=$SUITE" >> "$GITHUB_ENV"
+
       - name: Configure
         run: |
           cmake -S "$GITHUB_WORKSPACE" -B "$GITHUB_WORKSPACE/build" \
             -G Ninja -DCMAKE_BUILD_TYPE=Release \
             -DNEASANT_NES6502_VECTORS="$NES6502_VECTORS" \
-            -DNEASANT_NES_TEST_ROMS="$NES_TEST_ROMS"
+            -DNEASANT_NES_TEST_ROMS="$NES_TEST_ROMS" \
+            -DNEASANT_240P_SUITE_DIR="$SUITE_240P"
 
       - name: Build
         run: cmake --build "$GITHUB_WORKSPACE/build" --parallel
@@ -75,6 +94,7 @@ jobs:
         env:
           NEASANT_REQUIRE_NES6502_VECTORS: '1'
           NEASANT_REQUIRE_NES_TEST_ROMS: '1'
+          NEASANT_REQUIRE_240P_SUITE: '1'
         run: |
           set -o pipefail
           mkdir -p "$GITHUB_WORKSPACE/ci-output"
@@ -125,6 +145,21 @@ jobs:
           }
           "NES_TEST_ROMS=$ROMS" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
+      - name: Stage the 240p Test Suite
+        shell: powershell
+        run: |
+          $SUITE = "$($env:USERPROFILE -replace '\\','/')/neasant-240p-suite"
+          $HASH = "04f01d7372f66ea2befe325b9bd655a9fcc395a31fa46d9466286bb8f9d2e62e"
+          $have = ""
+          if (Test-Path "$SUITE/240pee.nes") { $have = (Get-FileHash -Algorithm SHA256 "$SUITE/240pee.nes").Hash.ToLower() }
+          if ($have -ne $HASH) {
+            if (Test-Path $SUITE) { Remove-Item $SUITE -Recurse -Force }
+            New-Item -ItemType Directory -Force -Path $SUITE | Out-Null
+            Invoke-WebRequest -Uri https://github.com/pinobatch/240p-test-mini/releases/download/v0.23/240pee.nes -OutFile "$SUITE/240pee.nes"
+            if ((Get-FileHash -Algorithm SHA256 "$SUITE/240pee.nes").Hash.ToLower() -ne $HASH) { throw "240pee.nes is not the v0.23 release" }
+          }
+          "SUITE_240P=$SUITE" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
       - name: Clean CMake cache (preserve downloads)
         shell: powershell
         run: |
@@ -145,7 +180,8 @@ jobs:
           cmake -S $env:GITHUB_WORKSPACE -B C:\neasant-ci-build `
             -G "Visual Studio 17 2022" -A x64 `
             -DNEASANT_NES6502_VECTORS="$env:NES6502_VECTORS" `
-            -DNEASANT_NES_TEST_ROMS="$env:NES_TEST_ROMS"
+            -DNEASANT_NES_TEST_ROMS="$env:NES_TEST_ROMS" `
+            -DNEASANT_240P_SUITE_DIR="$env:SUITE_240P"
 
       - name: Build
         shell: powershell
@@ -156,6 +192,7 @@ jobs:
         env:
           NEASANT_REQUIRE_NES6502_VECTORS: '1'
           NEASANT_REQUIRE_NES_TEST_ROMS: '1'
+          NEASANT_REQUIRE_240P_SUITE: '1'
         run: |
           New-Item -ItemType Directory -Force -Path "$env:GITHUB_WORKSPACE\ci-output" | Out-Null
           $results = "$env:GITHUB_WORKSPACE\ci-output\windows-x64-results.txt"
@@ -207,12 +244,27 @@ jobs:
           fi
           echo "NES_TEST_ROMS=$ROMS" >> "$GITHUB_ENV"
 
+      - name: Stage the 240p Test Suite
+        run: |
+          set -eo pipefail
+          SUITE="$HOME/neasant-240p-suite"
+          HASH=04f01d7372f66ea2befe325b9bd655a9fcc395a31fa46d9466286bb8f9d2e62e
+          have() { shasum -a 256 "$SUITE/240pee.nes" 2>/dev/null | cut -d' ' -f1; }
+          if [ "$(have)" != "$HASH" ]; then
+            rm -rf "$SUITE"
+            mkdir -p "$SUITE"
+            curl -sSL -o "$SUITE/240pee.nes" https://github.com/pinobatch/240p-test-mini/releases/download/v0.23/240pee.nes
+            [ "$(have)" = "$HASH" ]
+          fi
+          echo "SUITE_240P=$SUITE" >> "$GITHUB_ENV"
+
       - name: Configure
         run: |
           cmake -S "$GITHUB_WORKSPACE" -B "$GITHUB_WORKSPACE/build" \
             -G Ninja -DCMAKE_BUILD_TYPE=Release \
             -DNEASANT_NES6502_VECTORS="$NES6502_VECTORS" \
-            -DNEASANT_NES_TEST_ROMS="$NES_TEST_ROMS"
+            -DNEASANT_NES_TEST_ROMS="$NES_TEST_ROMS" \
+            -DNEASANT_240P_SUITE_DIR="$SUITE_240P"
 
       - name: Build
         run: cmake --build "$GITHUB_WORKSPACE/build" --parallel
@@ -224,6 +276,7 @@ jobs:
         env:
           NEASANT_REQUIRE_NES6502_VECTORS: '1'
           NEASANT_REQUIRE_NES_TEST_ROMS: '1'
+          NEASANT_REQUIRE_240P_SUITE: '1'
         run: |
           set -o pipefail
           mkdir -p "$GITHUB_WORKSPACE/ci-output"
@@ -276,12 +329,27 @@ jobs:
           fi
           echo "NES_TEST_ROMS=$ROMS" >> "$GITHUB_ENV"
 
+      - name: Stage the 240p Test Suite
+        run: |
+          set -eo pipefail
+          SUITE="$HOME/neasant-240p-suite"
+          HASH=04f01d7372f66ea2befe325b9bd655a9fcc395a31fa46d9466286bb8f9d2e62e
+          have() { shasum -a 256 "$SUITE/240pee.nes" 2>/dev/null | cut -d' ' -f1; }
+          if [ "$(have)" != "$HASH" ]; then
+            rm -rf "$SUITE"
+            mkdir -p "$SUITE"
+            curl -sSL -o "$SUITE/240pee.nes" https://github.com/pinobatch/240p-test-mini/releases/download/v0.23/240pee.nes
+            [ "$(have)" = "$HASH" ]
+          fi
+          echo "SUITE_240P=$SUITE" >> "$GITHUB_ENV"
+
       - name: Configure
         run: |
           cmake -S "$GITHUB_WORKSPACE" -B "$GITHUB_WORKSPACE/build" \
             -G Ninja -DCMAKE_BUILD_TYPE=Release \
             -DNEASANT_NES6502_VECTORS="$NES6502_VECTORS" \
-            -DNEASANT_NES_TEST_ROMS="$NES_TEST_ROMS"
+            -DNEASANT_NES_TEST_ROMS="$NES_TEST_ROMS" \
+            -DNEASANT_240P_SUITE_DIR="$SUITE_240P"
 
       - name: Build
         run: cmake --build "$GITHUB_WORKSPACE/build" --parallel
@@ -293,6 +361,7 @@ jobs:
         env:
           NEASANT_REQUIRE_NES6502_VECTORS: '1'
           NEASANT_REQUIRE_NES_TEST_ROMS: '1'
+          NEASANT_REQUIRE_240P_SUITE: '1'
         run: |
           set -o pipefail
           mkdir -p "$GITHUB_WORKSPACE/ci-output"
@@ -345,6 +414,21 @@ jobs:
           }
           "NES_TEST_ROMS=$ROMS" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
+      - name: Stage the 240p Test Suite
+        shell: powershell
+        run: |
+          $SUITE = "$($env:USERPROFILE -replace '\\','/')/neasant-240p-suite"
+          $HASH = "04f01d7372f66ea2befe325b9bd655a9fcc395a31fa46d9466286bb8f9d2e62e"
+          $have = ""
+          if (Test-Path "$SUITE/240pee.nes") { $have = (Get-FileHash -Algorithm SHA256 "$SUITE/240pee.nes").Hash.ToLower() }
+          if ($have -ne $HASH) {
+            if (Test-Path $SUITE) { Remove-Item $SUITE -Recurse -Force }
+            New-Item -ItemType Directory -Force -Path $SUITE | Out-Null
+            Invoke-WebRequest -Uri https://github.com/pinobatch/240p-test-mini/releases/download/v0.23/240pee.nes -OutFile "$SUITE/240pee.nes"
+            if ((Get-FileHash -Algorithm SHA256 "$SUITE/240pee.nes").Hash.ToLower() -ne $HASH) { throw "240pee.nes is not the v0.23 release" }
+          }
+          "SUITE_240P=$SUITE" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
       - name: Clean CMake cache (preserve downloads)
         shell: powershell
         run: |
@@ -365,7 +449,8 @@ jobs:
           cmake -S $env:GITHUB_WORKSPACE -B C:\neasant-ci-build `
             -G "Visual Studio 17 2022" -A ARM64 `
             -DNEASANT_NES6502_VECTORS="$env:NES6502_VECTORS" `
-            -DNEASANT_NES_TEST_ROMS="$env:NES_TEST_ROMS"
+            -DNEASANT_NES_TEST_ROMS="$env:NES_TEST_ROMS" `
+            -DNEASANT_240P_SUITE_DIR="$env:SUITE_240P"
 
       - name: Build
         shell: powershell
@@ -376,6 +461,7 @@ jobs:
         env:
           NEASANT_REQUIRE_NES6502_VECTORS: '1'
           NEASANT_REQUIRE_NES_TEST_ROMS: '1'
+          NEASANT_REQUIRE_240P_SUITE: '1'
         run: |
           New-Item -ItemType Directory -Force -Path "$env:GITHUB_WORKSPACE\ci-output" | Out-Null
           $results = "$env:GITHUB_WORKSPACE\ci-output\windows-arm64-results.txt"
