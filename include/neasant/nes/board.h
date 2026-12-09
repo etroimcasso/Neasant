@@ -7,6 +7,7 @@
 // presented as it happens, and the board answers on the lines.
 
 #include "neasant/mappers/nrom.h"
+#include "neasant/mappers/uxrom.h"
 #include "neasant/nes/cartridge.h"
 
 #include <cstdint>
@@ -15,7 +16,7 @@
 
 namespace neasant {
 
-using Board = std::variant<Nrom>;
+using Board = std::variant<Nrom, Uxrom>;
 
 // The board a cartridge's mapper number names, ready to answer. Throws
 // std::invalid_argument for a mapper that is not built, and for a cartridge whose sizes
@@ -27,8 +28,9 @@ using Board = std::variant<Nrom>;
 bool boardCpuCycle(Board& board, const Cartridge& cartridge, CpuPins& pins,
                    std::span<std::uint8_t> prgRam);
 
-// One PPU access on the pins, dispatched likewise. The board drives the CIRAM lines
-// every time; true when it answered the access itself.
+// One presentation of the PPU's pins, dispatched likewise: an access with its strobe,
+// or the address alone that opens a fetch. The board drives the CIRAM lines every time;
+// true when the address is one the board answers itself.
 bool boardPpuAccess(Board& board, const Cartridge& cartridge, PpuPins& pins,
                     std::span<std::uint8_t> chrRam);
 

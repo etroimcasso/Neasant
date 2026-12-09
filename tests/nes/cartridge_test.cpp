@@ -396,7 +396,7 @@ TEST(CartridgeValue, RamTotalsSumBothHalves) {
 TEST(NromBoard, BoardForRefusals) {
   // NESdev wiki, "NROM", the board table and Banks.
   EXPECT_EQ(boardRefusal(cartridgeFrom(inesHeader({.mapper = 4}), 16384, 8192)),
-            "mapper 4 is not built; NROM (0) is");
+            "mapper 4 is not built; NROM (0) and UxROM (2) are");
   EXPECT_EQ(boardRefusal(cartridgeFrom(inesHeader({.prgUnits = 3}), 49152, 8192)),
             "NROM carries 8, 16 or 32 KB of PRG ROM; the header declares 49152 bytes");
   EXPECT_EQ(boardRefusal(cartridgeFrom(inesHeader({.prgUnits = 0}), 0, 8192)),

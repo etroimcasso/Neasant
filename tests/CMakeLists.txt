@@ -71,6 +71,22 @@ neasant_add_test(cpu_unofficial_test cpu/unofficial_test.cpp cpu/vector_harness.
 # the overrides applied, the refusals, and NROM answering on the CPU and PPU pins.
 neasant_add_test(nes_cartridge_test nes/cartridge_test.cpp)
 
+# UxROM, mapper 2, on the pins: boardFor's acceptance of every shape and its refusals by
+# message, the bank select register at power-on and under a write anywhere in $8000-$FFFF,
+# the register holding the bits the ROM has banks for, the bus conflict's AND under
+# submappers 0 and 2 and its absence under 1, the last bank fixed, the PRG RAM window and
+# the open bus below it, CHR RAM and ROM, the CIRAM lines under each mirroring; on the
+# machine a program switching banks through the register, a snapshot carrying it and a
+# reset keeping it; and the 240p Test Suite booted to its credits screen, its register,
+# its two ports, its palette and its text tilemap read out of the state. The clone's two
+# builds register and skip, one with no source and one naming BNROM. NEASANT_NES_TEST_ROMS
+# as the CPU programs' test takes it; NEASANT_240P_SUITE_DIR with NEASANT_REQUIRE_240P_SUITE
+# on the same terms. The harness and the authored-image helpers are the machine tests'.
+neasant_add_test(nes_uxrom_test nes/uxrom_test.cpp nes/rom_harness.cpp)
+target_compile_definitions(nes_uxrom_test PRIVATE
+  NEASANT_NES_TEST_ROMS="${NEASANT_NES_TEST_ROMS}"
+  NEASANT_240P_SUITE_DIR="${NEASANT_240P_SUITE_DIR}")
+
 # The machine around the core: construction from a config value and its refusals, one
 # CPU cycle a step with the reset sequence over the first seven, the master-cycle budget
 # and its overshoot, the bus decode over work RAM, the cartridge, open bus, the PPU's
@@ -176,3 +192,122 @@ target_include_directories(apu_filter_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/n
 neasant_add_test(render_test tools/render_test.cpp)
 target_link_libraries(render_test PRIVATE neasant_render)
 target_include_directories(render_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/nes)
+
+# The PPU's register file on its test programs: the vertical-blank flag and the NMI to one
+# PPU clock, the odd frame's skipped dot against a write to $2001, palette RAM, the read
+# buffer, the I/O bus bit by bit, and OAM through $2003, $2004 and $4014, each program
+# booted on the machine and read out of the state value; and beside them a sprite's byte 2
+# read back as five bits and the dot a $2001 write reaches the skip on, as hand cases. The
+# harness and the authored-image helpers are the machine tests'.
+neasant_add_test(ppu_programs_test ppu/programs_test.cpp nes/rom_harness.cpp)
+target_include_directories(ppu_programs_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/nes)
+target_compile_definitions(ppu_programs_test PRIVATE
+  NEASANT_NES_TEST_ROMS="${NEASANT_NES_TEST_ROMS}")
+
+# The picture and its observer: on a bare chip the dot each position is resolved on, the
+# picture's 240 lines and nothing past them, the three marked dots, the skip's frame end,
+# the backdrop and the entry v points at with rendering disabled, greyscale, each
+# emphasis bit, the backdrop alone with rendering enabled over a blank pattern table, an
+# entry changed mid-line, and
+# the chip the same with no picture held; on the machine the observer as the host's
+# object, the report in the cycle the vertical blank begins and before the frame's NMI
+# with a pad set inside it, an observer set mid-picture handed the next, the three drops,
+# a throw with the budget owed, two machines equal watched and unwatched with the
+# parity, a copy with its own picture, and whole pictures as the chip drew them. The
+# harness and the authored-image helpers are the machine tests'.
+neasant_add_test(ppu_picture_test ppu/picture_test.cpp nes/rom_harness.cpp)
+target_include_directories(ppu_picture_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/nes)
+
+# The background: on a bare chip a tile's four accesses of two dots with the address
+# lines, the console's latch and the fetch latches dot by dot, the pattern table's half,
+# the kilobyte of nametable RAM the board selects, the address alone the board is
+# presented on a fetch's first dot, a line's accesses in eights, the scanlines the
+# background runs on, the nametable fetches of dots 257-320 and 337-340, dot 0's address
+# and the read an odd frame's skip leaves in its place, the steps and copies of v, the
+# shift registers' shifts and reloads, the pixel the fine X scroll picks and its two dots
+# to the picture, the palette beside it, the hidden background and left column, rendering
+# disabled, and a $2001 write reaching it all on its third dot; on the machine a tile where
+# the nametable puts it, an attribute byte's quarters, each fine X and fine Y, a scroll
+# across both nametable seams, coarse Y past 29, the left column, the pattern table's
+# half, the sprites alone, a program drawing through the ports, and machines equal watched,
+# unwatched and restored. The harness and the authored-image helpers are the machine
+# tests'.
+neasant_add_test(ppu_background_test ppu/background_test.cpp nes/rom_harness.cpp)
+target_include_directories(ppu_background_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/nes)
+
+# The sprites: on a bare chip secondary OAM's clear, a line's evaluation dot by dot with
+# the sprites in range copied in order, the first marked as sprite 0, the height and the
+# line deciding the range, the ninth sprite setting the overflow flag on its dot, the
+# search's diagonal walk and its end at sprite 63, the OAM address as the pointer, held at
+# 0 on dots 257-320 and copied over OAM's first row by the 2C02G, the units loaded from
+# secondary OAM with each flip, $2000 bit 3, 8x16 sprites, a slot out of range and the
+# pre-render line loading transparent registers, the units counting down and shifting,
+# the frontmost opaque unit, the priority multiplexer, sprite 0 hit on the selection's
+# dot with the conditions it needs, the flags' clear and the $2002 read, $2004 answering
+# the OAM bus, and rendering disabled; on the machine a sprite a line below its Y, the
+# flips, an 8x16 sprite, the sprites' order and priority against the background, the
+# left column, nine on a line, the first line, the hit's cycle, a program through the
+# ports and machines equal watched, unwatched and restored; then blargg's eleven
+# sprite_hit_tests and five sprite_overflow_tests. NEASANT_NES_TEST_ROMS and
+# NEASANT_REQUIRE_NES_TEST_ROMS as the CPU programs' test takes them.
+neasant_add_test(ppu_sprites_test ppu/sprites_test.cpp nes/rom_harness.cpp)
+target_include_directories(ppu_sprites_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/nes)
+target_compile_definitions(ppu_sprites_test PRIVATE
+  NEASANT_NES_TEST_ROMS="${NEASANT_NES_TEST_ROMS}")
+
+# The pins to the board: on a bare chip the lines following v while the chip makes no
+# access and the latch keeping its byte, a $2007 read and a write taken in the dot under
+# way and made on the chip's third and fifth dots after it, the palette's write with no
+# strobe and its read underneath, two reads or two writes three dots apart with the first's
+# strobe a dot early and the second dropped when the access falls in the dot's last master
+# cycle, a read and a write keeping their dots, an access on a dot's first master cycle
+# counting a dot more, the warm-up, reset, the lines on the pre-render line's dot 0 and after
+# the post-render line's, address line 13's 43 rises a line with the latch capturing on dot
+# 0, and the pre-render line's sprite fetch rows; on the machine the dot's master cycle an
+# access falls on by the alignment, read through two adjacent reads, and a snapshot carrying
+# an access on its way.
+# The authored-image helpers are the machine tests'.
+neasant_add_test(ppu_bus_test ppu/bus_test.cpp)
+target_include_directories(ppu_bus_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/nes)
+
+# The ports written while the chip renders: on a bare chip a $2001 write reaching the
+# picture, greyscale on its second dot, emphasis on its third and the rendering bits'
+# choice of pixel on its fourth or fifth by alignment and direction; a $2006 second write
+# loading v on its third dot with the stepped component of v and t ANDed; a $2007 access
+# while rendering making no access and stepping coarse X and Y together; a $2004 write
+# while rendering landing on its third dot as the byte on the OAM bus with a step of the
+# address; the pre-render line's dot 0 copying the OAM address's row over the pointer's;
+# the pointer through a line and where rendering stops; rendering turned off copying the
+# pointer's row over the address's and leaving the address and the pointer as the chip
+# does, alignment by alignment; OAM's rows decaying after the machine's count. On the
+# machine the count in the config, and the picture programs measured against their
+# sources: blargg's nmi_sync demo, full_palette and full_palette_smooth, the scanline
+# program, and Fiskbit's oam_flicker_test, which NEASANT_DMC_PROGRAMS_DIR holds beside his
+# DMC programs; flowing_palette and demo_pal register and skip. NEASANT_NES_TEST_ROMS and
+# NEASANT_DMC_PROGRAMS_DIR with their require variables as the DMC test takes them.
+neasant_add_test(ppu_midframe_test ppu/midframe_test.cpp nes/rom_harness.cpp)
+target_include_directories(ppu_midframe_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/nes)
+target_compile_definitions(ppu_midframe_test PRIVATE
+  NEASANT_NES_TEST_ROMS="${NEASANT_NES_TEST_ROMS}"
+  NEASANT_DMC_PROGRAMS_DIR="${NEASANT_DMC_PROGRAMS_DIR}")
+
+# The palette decoder: the built-in table at the measured levels, grey down its first
+# column, black in its last two under every mask, the twelve hues and each emphasis mask's
+# tint; a host's table of each length, a 64-entry table's other masks derived through the
+# signal, and the refusal of another length; a palette as a value and its table round-
+# tripped; a picture decoded into a caller's buffer and a short buffer refused.
+neasant_add_test(palette_test palette/palette_test.cpp)
+target_link_libraries(palette_test PRIVATE neasant::palette)
+
+# The still-picture tool: the BMP writer's two headers byte by byte, the rows from the
+# bottom up as blue, green, red and run out to four bytes, the chip's picture's size, no
+# dots, and a buffer of another size refused; and a cartridge run as nes_picture runs it,
+# the pictures counted, the frame count choosing the picture, a dot through the built-in
+# table and through a 64-entry table, the same bytes twice; and the two shipped palette
+# files under palettes/, the default equal to the built-in table and the no-setup table
+# at its levels. The authored-image helpers are the machine tests'.
+neasant_add_test(picture_test tools/picture_test.cpp)
+target_link_libraries(picture_test PRIVATE neasant_picture neasant::palette)
+target_include_directories(picture_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/nes)
+target_compile_definitions(picture_test PRIVATE
+  NEASANT_PALETTES_DIR="${PROJECT_SOURCE_DIR}/palettes")

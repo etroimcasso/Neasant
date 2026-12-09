@@ -6,17 +6,18 @@ console decodes it, the 2 KB of work RAM and the open bus, the PPU's register fi
 unit on the CPU's RDY line, and the cartridge on its board behind the pins
 ([its own page](nes-cartridge.md)). A host builds a machine from one config value, steps it a
 machine cycle or a master-cycle budget at a time, holds the whole mutable machine as one
-state value, is told about the bus and the save through two observers it sets, and drains
-the sound as frames.
+state value, is told about the bus, the save and the picture through three observers it sets,
+and drains the sound as frames.
 
-The machine runs a program's code against the console's bus, its timing and its interrupts, and
-the CPU's and the APU's self-checking test programs pass on it
-([Testing against the programs](#testing-against-the-programs)). The PPU is its register file,
-its memories, its frame counter and its NMI output, with no tile fetched. The APU is built whole:
-its frame counter, its five channels with the DMC fetching its samples through the DMA unit,
-both interrupts on the CPU's IRQ line, its mixer and the console's output filters, whose output
-is averaged down to the frames a host drains ([The APU](#the-apu)). PAL and Dendy are named by
-`Region` and refused at construction, so every machine is NTSC.
+The machine runs a program's code against the console's bus, its timing and its interrupts, and the
+CPU's, the APU's and the PPU's self-checking test programs pass on it ([Testing against the
+programs](#testing-against-the-programs)). The PPU is its register file, its memories, its frame
+counter, its NMI output, its background, its sprites and its picture, both layers drawn over the
+backdrop with rendering enabled ([the PPU page](ppu.md#the-picture)). The APU is built whole: its
+frame counter, its five channels with the DMC fetching its samples through the DMA unit, both
+interrupts on the CPU's IRQ line, its mixer and the console's output filters, whose output is
+averaged down to the frames a host drains ([The APU](#the-apu)). PAL and Dendy are named by `Region`
+and refused at construction, so every machine is NTSC.
 
 The status table in the [README](../README.md) is the component's status row. The CPU core the
 machine steps is on [the 6502 core's page](6502-cpu.md).
@@ -39,6 +40,7 @@ machine steps is on [the 6502 core's page](6502-cpu.md).
 - [OAM DMA and the DMC's fetch](#oam-dma-and-the-dmcs-fetch)
 - [The bus observer](#the-bus-observer)
 - [The save observer](#the-save-observer)
+- [The frame observer](#the-frame-observer)
 - [Snapshot and restore](#snapshot-and-restore)
   - [Restore refuses](#restore-refuses)
   - [Determinism](#determinism)
@@ -95,9 +97,9 @@ neasant::Nes machine(neasant::NesConfig{.rom = image});
 // machine.region() == neasant::Region::Ntsc
 ```
 
-The region, the alignment, the I/O bus decay, the constant and the output rate are the machine's
-fixed identity, read back by `region()`, `alignment()`, `ppuOpenBusDecay()`, `unstableConstant()`
-and `audioRate()`; everything else is state.
+The region, the alignment, the I/O bus decay, the OAM decay, the constant and the output rate are
+the machine's fixed identity, read back by `region()`, `alignment()`, `ppuOpenBusDecay()`,
+`ppuOamDecay()`, `unstableConstant()` and `audioRate()`; everything else is state.
 
 ### The config value
 
@@ -119,9 +121,9 @@ struct NesConfig {
   // Cadence).
   std::uint8_t apuPhase = 0;
   // Whether the PPU's vertical-blank flag is set at power-on, which the hardware
-  // settles by chance; the flag is usually found set (NESdev wiki, "PPU power up
-  // state", Initial Register Values and the note on the VBL flag).
-  bool vblankAtPowerOn = true;
+  // settles by chance, the flag often found set (NESdev wiki, "PPU power up state",
+  // Initial Register Values and the note on the VBL flag); clear by default.
+  bool vblankAtPowerOn = false;
   // Master cycles a bit of the PPU's I/O bus keeps the value an access drove onto it
   // before it decays to zero; 0 keeps it for ever. The hardware's time is 3 to 30 ms,
   // shorter as the PPU warms (NESdev wiki, "PPU registers", MMIO registers); the default
@@ -129,6 +131,11 @@ struct NesConfig {
   // power-on, $A00 counts of 15 CPU cycles, 38 400 CPU cycles (its source and its
   // author's description).
   std::uint32_t ppuOpenBusDecay = 460800;
+  // Master cycles a row of the PPU's OAM keeps its bytes after the chip last accessed it
+  // before they decay to zero; 0 keeps them for ever. The hardware's time is at least a
+  // vertical blank, about 1.3 ms, "but not much longer", and varies with the console and
+  // its temperature (NESdev wiki, "PPU OAM", Dynamic RAM decay), so none is the default.
+  std::uint32_t ppuOamDecay = 0;
   // The constant the CPU's ANE and LXA OR into the accumulator, which the hardware leaves
   // to the chip and its conditions (64doc, "6510/8502 Undocumented Commands"; No More
   // Secrets, "'Magic Constant' group"). The default is the 2A03's measured value: blargg's
@@ -163,10 +170,16 @@ struct NesConfig {
   whether an OAM DMA transfer takes 513 or 514 cycles
   ([OAM DMA and the DMC's fetch](#oam-dma-and-the-dmcs-fetch)).
 - `vblankAtPowerOn` is the vertical-blank flag's value at power-on, random on the hardware and
-  usually found set (NESdev wiki, "PPU power up state", the note on the VBL flag).
+  often found set (NESdev wiki, "PPU power up state", the note on the VBL flag); clear by
+  default, so a program that waits for the flag twice from power-on waits out the first
+  vertical blank and its writes to the gated ports land after the warm-up window
+  ([the PPU page's power-on section](ppu.md#power-on-reset-and-the-warm-up)).
 - `ppuOpenBusDecay` is how long a bit of the PPU's I/O bus keeps a value, in master cycles, 0
   for ever. The default is a reading of an NTSC NES at power-on, which
   [the PPU page's I/O bus section](ppu.md#the-io-bus) gives with its measurement.
+- `ppuOamDecay` is how long a row of the PPU's OAM keeps its bytes after the chip last accessed
+  it, in master cycles, 0 for ever, the default; the hardware's rows hold for a little over a
+  vertical blank ([the PPU page's OAM decay section](ppu.md#oams-decay)).
 - `unstableConstant` is the constant `ANE` and `LXA` OR into the accumulator: `$FF` by default,
   the 2A03's measured value, where a core built on its own holds the documents' `$EE`
   ([the CPU page](6502-cpu.md#the-unofficial-opcodes)).
@@ -199,8 +212,8 @@ fields are checked first, then the image, then the board:
 | a header with a trainer | `a trainer is not supported` |
 | a Vs. System, PlayChoice-10 or extended-console image | `a Vs. System image is not supported; NES and Famicom images are`, and likewise for the other two |
 | an image shorter than its header's sizes | `the image is 16384 bytes short of the header's sizes` |
-| a mapper the registry does not hold | `mapper 4 is not built; NROM (0) is` |
-| a cartridge NROM cannot carry | the board's refusal, naming the figure ([the cartridge page](nes-cartridge.md#what-is-refused)) |
+| a mapper the registry does not hold | `mapper 4 is not built; NROM (0) and UxROM (2) are` |
+| a cartridge its board cannot carry | the board's refusal, naming the figure ([the cartridge page](nes-cartridge.md#what-is-refused)) |
 
 A message carries the figure the config or the image holds; the figures above are one case each.
 Two of the refusals:
@@ -215,7 +228,7 @@ try {
 try {
   neasant::Nes mmc3(neasant::NesConfig{.rom = image, .mapper = 4});
 } catch (const std::invalid_argument& refusal) {
-  // refusal.what() is "mapper 4 is not built; NROM (0) is"
+  // refusal.what() is "mapper 4 is not built; NROM (0) and UxROM (2) are"
 }
 ```
 
@@ -372,7 +385,10 @@ half of the cycle (NESdev wiki, "CPU interrupts", Detailed interrupt behavior):
 | 3 | one: 3 | two: 7 and 11 |
 
 (NESdev wiki, "PPU frame timing", CPU-PPU Clock Alignment; "CPU pinout", M2.) The pattern repeats
-every cycle, twelve being a multiple of four. The access is the CPU's; while the DMA unit holds
+every cycle, twelve being a multiple of four. The dot under way at the access, the one whose four
+master cycles hold master 5, is the dot the PPU takes a `$2007` access in, and the machine hands
+the PPU the master cycle of that dot the access falls on, 1, 0, 3 and 2 under alignments 0 to 3
+([the PPU page](ppu.md#the-pins)). The access is the CPU's; while the DMA unit holds
 the bus it is the OAM transfer's get or put or the DMC's fetch, and on the unit's halt, dummy and
 alignment cycles the halted CPU repeats its read
 ([OAM DMA and the DMC's fetch](#oam-dma-and-the-dmcs-fetch)). Because the APU ticks after the
@@ -404,6 +420,7 @@ class Nes {
   Region region() const noexcept;                 // fixed for the machine's life, like the image
   std::uint8_t alignment() const noexcept;
   std::uint32_t ppuOpenBusDecay() const noexcept;
+  std::uint32_t ppuOamDecay() const noexcept;
   std::uint8_t unstableConstant() const noexcept;
   std::uint32_t audioRate() const noexcept;
 
@@ -417,17 +434,20 @@ class Nes {
   BusObserver* observer() const noexcept;
   void setSaveObserver(SaveObserver* observer) noexcept;   // told the save's changes, or none
   SaveObserver* saveObserver() const noexcept;
+  void setFrameObserver(FrameObserver* observer) noexcept; // handed every picture, or none
+  FrameObserver* frameObserver() const noexcept;
   std::size_t saveDataSize() const noexcept;               // the save's size; 0 without a battery
   std::vector<std::int16_t> takeFrames();                 // the frames queued, leaving none
   std::size_t takeFrames(std::span<std::int16_t> into) noexcept;  // into the caller's storage; the count
 };
 ```
 
-A machine is copied and moved whole: the state, the image, the board, the observer pointers and
-the frames not yet drained go with it. After construction the machine allocates only for its frame
-queue, which grows to the most frames it has held between two drains and keeps that storage; a
-machine built with an `audioRate` of 0 allocates nothing. A copy of its state allocates that
-copy's own PRG RAM and CHR RAM.
+A machine is copied and moved whole: the state, the image, the board, the observer pointers, the
+picture's storage and the frames not yet drained go with it. The picture's storage, 61 440 values,
+is allocated at construction; after it the machine allocates only for its frame queue, which
+grows to the most frames it has held between two drains and keeps that storage, and a machine
+built with an `audioRate` of 0 allocates nothing more. A copy of its state allocates that copy's
+own PRG RAM and CHR RAM.
 
 ## The reset line
 
@@ -442,6 +462,7 @@ value, and everything else keeps what it held:
 | the APU | every channel disabled with its length counter at 0, the DMC's sample stopped with its interrupt flag clear and its level's low bit kept, the frame interrupt flag clear, the triangle's sequencer at its first step, the sequence restarting on the next cycle in the mode last written to `$4017`; the inhibit bit, the halt bits, the channels' registers, timers, envelopes and sweeps, the noise's shift register, the DMC's buffer and output unit, the output stage and the output's decimator kept ([the APU page](apu.md#power-on-and-reset)) |
 | the DMA unit | a transfer or a fetch under way ends and the CPU is released; the page latch keeps its byte |
 | the frames not yet drained | discarded |
+| the picture in progress | dropped: the first picture begun after the reset is the next handed over |
 | the PPU | `$2000`, `$2001`, the temporary address, the fine X scroll, the write toggle and the read buffer cleared; the counter at dot 0 of scanline 0 of an even frame; the warm-up window open; the vertical-blank flag, the OAM address, the current address, the I/O bus and the memories kept ([the PPU page](ppu.md#the-reset-line)) |
 | work RAM, PRG RAM, CHR RAM, the open bus, the strobe, the shift registers, the pads, the master counters, the observers | what they held |
 
@@ -930,16 +951,91 @@ const std::uint64_t second = machine.run(frame);
 // second == 357372 and keeper.reports == 1: nothing changed in the second frame
 ```
 
+## The frame observer
+
+The PPU resolves the picture a dot at a time, 256 dots by 240 lines, each dot's value a palette
+entry and the three emphasis bits ([the PPU page](ppu.md#the-picture)). The frame observer is
+handed each picture the chip finishes, whole, at the end of the machine cycle in which the
+picture's vertical blank begins, dot 1 of scanline 241: after the cycle has closed and before
+the cycle that can take the frame's NMI, so a pad a host sets inside the report is the one the
+frame's handler reads. The chip stores a dot's value only while an observer is set, into storage
+the machine holds, and resolves every dot and runs exactly the same with none.
+
+`VideoFrame` is one finished picture and `FrameObserver` the class a host derives from to be
+handed them. The dots are row-major from the top line, the machine's own storage, valid for the
+call; `odd` is the frame's parity (NESdev wiki, "PPU frame timing", Even/Odd Frames).
+
+```cpp
+struct VideoFrame {
+  std::span<const std::uint16_t> dots;
+  unsigned width = kPictureWidth;
+  unsigned height = kPictureHeight;
+  Region region = Region::Ntsc;
+  bool odd = false;
+};
+
+class FrameObserver {
+ public:
+  virtual ~FrameObserver() = default;
+
+  // A picture the chip has finished, from inside step() or run(), at the end of the
+  // machine cycle in which the picture's vertical blank begins, after the cycle has
+  // closed and before the cycle that can take the frame's NMI: a pad a host sets inside
+  // the report is the one the frame's handler reads. It may throw, on
+  // SaveObserver::changed's terms: the cycle is accounted for, the machine is coherent
+  // at its end, the report is not made again, and a run() it interrupts has accounted
+  // for its whole budget.
+  virtual void frame(const VideoFrame& frame) = 0;
+};
+```
+
+A picture is handed over whole or not at all: one every dot of which was resolved while an
+observer was set, with no `restore()` or `reset()` inside it. Every call to `setFrameObserver`
+drops the picture in progress, with the same pointer or another, null included, so the first
+report after a call is the first picture begun after it, as it is after a `restore()` or a
+`reset()`; a picture begins on dot 4 of scanline 0, so an observer set before a machine's first
+cycle is handed its first picture. The report may throw, on the save observer's terms. Otherwise
+the frame observer is on the bus observer's terms: the host's object, outside the state, read
+back by `frameObserver()`, none at the start.
+
+```cpp
+struct Last final : neasant::FrameObserver {
+  std::vector<std::uint16_t> dots;
+  bool odd = false;
+  int pictures = 0;
+  void frame(const neasant::VideoFrame& picture) override {
+    dots.assign(picture.dots.begin(), picture.dots.end());
+    odd = picture.odd;
+    ++pictures;
+  }
+};
+
+std::vector<std::uint8_t> image = nromImage({0x4C, 0x00, 0x80});  // JMP $8000
+neasant::Nes machine(neasant::NesConfig{.rom = image, .vblankAtPowerOn = false});
+Last last;
+machine.setFrameObserver(&last);
+machine.run(27393u * 12u);
+// last.pictures == 0
+machine.step();
+// last.pictures == 1: dot 1 of scanline 241 fell in cycle 27393, and the picture arrived at
+//                     its end
+// last.dots.size() == 61440 and last.dots[0] == 0x00: the palette holds the seed
+// last.odd == false: the first frame is even
+machine.run(neasant::consoleClock(neasant::Region::Ntsc).masterCyclesPerFrame);
+// last.pictures == 2 and last.odd == true
+```
+
 ## Snapshot and restore
 
 The whole mutable machine is one value, `NesState`. `state()` answers it by reference, coherent
 between calls at any cycle, mid-instruction included; `restore()` replaces it and resumes exactly
-there. The image, the region, the alignment, the decay, the constant and the output rate are the
-machine's fixed identity and are not in the state, and the observers are the host's and are not
-in it either.
+there. The image, the region, the alignment, the two decay counts, the constant and the output
+rate are the machine's fixed identity and are not in the state, and the observers are the host's
+and are not in it either.
 
-The frames a host has not drained are output and are not in the state: a snapshot does not carry
-them and `restore()` discards them.
+The frames a host has not drained and the picture in progress are output and are not in the
+state: a snapshot does not carry them, and `restore()` discards the frames and drops the
+picture.
 
 ```cpp
 struct NesState {
@@ -1046,9 +1142,9 @@ try {
 
 The machine reads no clock and starts no thread. Two machines built from equal configs and fed
 equal traces produce equal states at every budget boundary, equal bus streams access by access,
-equal save reports and equal frames. The trace is everything that reaches the machine from outside: the pads
-set before each run, the states restored. One machine run a frame at a time and one stepped and
-then run, each handed the same pads:
+equal save reports, equal pictures and equal frames. The trace is everything that reaches the
+machine from outside: the pads set before each run, the states restored. One machine run a frame
+at a time and one stepped and then run, each handed the same pads:
 
 ```cpp
 // LDA #$01; STA $4016; LDA #$00; STA $4016; LDA $4016; STA $10; JMP $8000
@@ -1074,14 +1170,16 @@ for (int n = 0; n < 3; ++n) {
 The machine runs the CPU's self-checking test programs, blargg's eight suites as the
 `christopherpow/nes-test-roms` repository collects them: `instr_test-v5`, `instr_timing`,
 `instr_misc`, `cpu_dummy_reads`, `cpu_dummy_writes`, `cpu_exec_space`, `cpu_reset` and
-`branch_timing_tests`, 36 ROM files, and the APU's programs, which
-[the APU page](apu.md#testing-against-the-programs) names with their results. Each is booted
-on a machine built with the config's defaults and run one frame at a time until it reports.
-The newer programs report a status byte at `$6000` with a signature at `$6001-$6003` and
-their text from `$6004`, read out of `state().prgRam`; the older ones, `cpu_dummy_reads`,
-`branch_timing_tests`, the 2005 APU set and the DMC DMA programs, print their result on the
-screen, read out of `state().ppu.ciram`, the 2005 set as a result code, `$01` a pass. A
-program that asks for the reset button gets the reset line seven frames later.
+`branch_timing_tests`, 36 ROM files, and the APU's and the PPU's programs, which
+[the APU page](apu.md#testing-against-the-programs) and
+[the PPU page](ppu.md#testing-against-the-programs) name with their results. Each is booted on
+a machine built with the config's defaults, or with the field its page names, and run one frame
+at a time until it reports. The newer programs report a status byte at `$6000` with a signature
+at `$6001-$6003` and their text from `$6004`, read out of `state().prgRam`; the older ones,
+`cpu_dummy_reads`, `branch_timing_tests`, the 2005 APU set, the DMC DMA programs,
+`vbl_nmi_timing` and the 2005 PPU tests, print their result on the screen, read out of
+`state().ppu.ciram`, the two 2005 sets as a result code, `$01` a pass. A program that asks for
+the reset button gets the reset line seven frames later.
 
 Of the CPU's 36, 32 pass and four, the multi-test builds on mapper 1 whose sub-tests run from the
 singles, register and skip naming the mapper. `cpu_dummy_reads` names mapper 3 with one bank and
@@ -1101,15 +1199,22 @@ run regardless; with the path and a file absent, the case skips naming the file.
 `NEASANT_REQUIRE_NES_TEST_ROMS=1` turns either skip into a failure, so an environment that means
 to run the programs cannot report green without them.
 
+The 240p Test Suite's NES release, `240pee.nes` version 0.23, is read from the directory
+`NEASANT_240P_SUITE_DIR` names on the same terms, with `NEASANT_REQUIRE_240P_SUITE=1`
+turning its skip into a failure.
+
 The hand-derived suites, by executable:
 
 - `nes_cartridge_test` — both header formats byte by byte, the cartridge value and its
   overrides, every refusal by its message, and NROM on the pins.
+- `nes_uxrom_test` — UxROM on the pins and on the machine, the 240p Test Suite booted to its
+  credits screen, and its patterns driven through the pads and compared against the suite's
+  source ([the PPU page](ppu.md#testing-against-the-programs)).
 - `nes_machine_test` — construction and its refusals, the reset sequence, the budget and its
   overshoot, the bus decode with open bus, the reset line, snapshot and restore, and the clock
   values.
-- `ppu_registers_test` — the ports, the scroll file, `$2007`, the palette, OAM, the warm-up, the
-  frame, the NMI, the `$2002` race by alignment, and the bus decay.
+- The PPU's seven suites, `ppu_registers_test` to `ppu_midframe_test`, are on
+  [its page](ppu.md#testing-against-the-programs).
 - `nes_input_dma_test` — the buttons, the strobe, the pads read bit by bit, the clock line, open
   bus, and OAM DMA at 513 and 514 cycles.
 - `nes_observers_test` — every access told with its kind, byte and source, the save report per
@@ -1139,8 +1244,9 @@ Every value they assert is read from a document named under [Sources](#sources).
   an `audioRate` of 0 queues none.
 - **The DMC halts the CPU anywhere.** Each sample byte costs three or four cycles on a read cycle
   of the CPU's choosing, and a read of `$2002`, `$2007`, `$4015`, `$4016` or `$4017` the halt
-  lands on is repeated on every halted cycle: `$2007` steps its address two or three extra times
-  and a pad loses a bit.
+  lands on is repeated on every halted cycle: `$2007` is read three extra times, each a read the
+  PPU makes but, under alignment 2, the second of two on adjacent cycles ([the PPU
+  page](ppu.md#the-pins)), and a pad loses a bit.
 - **Set the pad before the frame that reads it.** A pad changed after the strobe's fall is seen
   when the register next fills.
 - **An empty port and a pad with nothing pressed differ.** 0 on every read, against 0 eight times
@@ -1149,8 +1255,11 @@ Every value they assert is read from a document named under [Sources](#sources).
   read-modify-write of `$4014` copies the second page it writes.
 - **The observers are not state.** A restore leaves them; a copied machine shares them; a
   snapshot restored into another machine runs with that machine's.
-- **A save report may throw, and the budget is owed.** The next `run()` spends what the throw
-  interrupted before its own.
+- **Set the frame observer before the picture begins.** A picture is handed over only if an
+  observer was set before its first dot, dot 4 of scanline 0; one set mid-picture is handed the
+  next, and every call drops the picture in progress.
+- **A save or a picture report may throw, and the budget is owed.** The next `run()` spends what
+  the throw interrupted before its own.
 - **`restore()` throws for another cartridge's snapshot.** A host restoring bytes from elsewhere
   catches it; the machine is unchanged.
 - **`reset()` between calls.** Never from inside an observer's call, which arrives part-way
@@ -1194,7 +1303,8 @@ The APU's open points are on [its page](apu.md#what-remains-open).
   access carries.
 - [The cartridge](nes-cartridge.md) — the header, the pins and the board the bus reaches at
   `$4020-$FFFF`.
-- [The PPU](ppu.md) — the ports at `$2000-$2007`, the frame and the NMI.
+- [The PPU](ppu.md) — the ports at `$2000-$2007`, the frame, the picture and the NMI, and
+  [what its documents leave open](ppu-behavior.md).
 - [The APU](apu.md) — the chip `state().apu` holds, a cycle at a time, and [what its documents
   leave open](apu-behavior.md).
 
@@ -1202,6 +1312,8 @@ The APU's open points are on [its page](apu.md#what-remains-open).
 
 - `include/neasant/nes/nes.h` — the config value, the state value, the pads, the observers and
   `Nes`.
+- `include/neasant/nes/video_frame.h` — the picture's size, a dot's layout, `VideoFrame` and
+  `FrameObserver`.
 - `include/neasant/nes/clock.h` — `Region`, `ConsoleClock` and `FrameDeadline`.
 - `include/neasant/apu/apu.h` — `ApuState` and the functions the machine calls, which
   [the APU page](apu.md#the-surface) lists.
@@ -1215,7 +1327,8 @@ The APU's open points are on [its page](apu.md#what-remains-open).
 
 - **NESdev wiki** — the pages "CPU memory map", "2A03", "Open bus behavior", "CPU", "CPU power up
   state", "CPU pinout", "CPU interrupts", "DMA", "APU", "Controller reading", "Standard
-  controller", "PPU frame timing" and "PPU power up state", at `https://www.nesdev.org/wiki/`.
+  controller", "PPU frame timing", "PPU rendering" and "PPU power up state", at
+  `https://www.nesdev.org/wiki/`.
 - **2A03 technical reference** — Brad Taylor, *2A03 technical reference* (2004).
 - **64doc** and **No More Secrets** — as the [CPU page](6502-cpu.md#sources) names them, for the
   constant `ANE` and `LXA` OR into A.

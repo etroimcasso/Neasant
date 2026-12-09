@@ -231,8 +231,9 @@ TEST(NesObserver, EveryAccessIsToldInOrderWithItsKindAndByte) {
 
 TEST(NesObserver, ARegisterReadIsToldAfterItsSideEffect) {
   // NESdev wiki, "PPU registers", PPUSTATUS: a read clears the vertical-blank flag, which
-  // is set at power-on by default ("PPU power up state"). Inside the report the flag is
-  // already clear, the byte told carries it set, and the CPU is as the cycle began.
+  // the config sets at power-on here ("PPU power up state", the note on the VBL flag).
+  // Inside the report the flag is already clear, the byte told carries it set, and the
+  // CPU is as the cycle began.
   // BIT $2002
   struct Watcher final : BusObserver {
     explicit Watcher(const Nes& machine) : m(machine) {}
@@ -247,7 +248,8 @@ TEST(NesObserver, ARegisterReadIsToldAfterItsSideEffect) {
       tcuAtRead = m.state().cpu.tcu;
     }
   };
-  Nes m = machineWith({0x2C, 0x02, 0x20, kNop});
+  const Bytes image = imageWith(Bytes{0x2C, 0x02, 0x20, kNop});
+  Nes m(NesConfig{.rom = image, .vblankAtPowerOn = true});
   Watcher watcher(m);
   m.setObserver(&watcher);
   stepCycles(m, 11);

@@ -26,6 +26,9 @@ set(NEASANT_NES_TEST_ROMS "" CACHE PATH
 set(NEASANT_DMC_PROGRAMS_DIR "" CACHE PATH
     "Directory holding Fiskbit's dmc_dma_start_test/ and dmc_dma_start_test_v2/ and Damian Yerrick's dpcmletterbox/, each with its ROM; empty skips their cases")
 
+set(NEASANT_240P_SUITE_DIR "" CACHE PATH
+    "Directory holding the 240p Test Suite's NES release, 240pee.nes version 0.23; empty skips its cases")
+
 # ── Build type ──────────────────────────────────────────────────────────────
 # A build is optimized by default. Debug is an explicit, temporary opt-in.
 if(NEASANT_IS_TOP_LEVEL AND NOT CMAKE_CONFIGURATION_TYPES AND NOT CMAKE_BUILD_TYPE)
@@ -63,6 +66,7 @@ add_library(neasant STATIC
   src/nes/cartridge.cpp
   src/nes/board.cpp
   src/mappers/nrom.cpp
+  src/mappers/uxrom.cpp
   src/ppu/ppu.cpp
   src/apu/apu.cpp
   src/nes/nes.cpp
@@ -79,6 +83,25 @@ if(NOT MSVC)
   # Each function and datum in its own section so a consumer's final link
   # can drop what it never references.
   target_compile_options(neasant PRIVATE -ffunction-sections -fdata-sections)
+endif()
+
+# ── The palette decoder ─────────────────────────────────────────────────────
+# A second library beside the core: the palette decoder turns the picture's
+# dots into colour. It includes nothing of the core but the dot's layout, and
+# the core neither includes nor links it.
+add_library(neasant_palette STATIC
+  src/palette/palette.cpp
+)
+add_library(neasant::palette ALIAS neasant_palette)
+
+target_include_directories(neasant_palette PUBLIC
+  $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>
+)
+target_compile_features(neasant_palette PUBLIC cxx_std_20)
+target_compile_options(neasant_palette PRIVATE ${NEASANT_WARNING_FLAGS})
+
+if(NOT MSVC)
+  target_compile_options(neasant_palette PRIVATE -ffunction-sections -fdata-sections)
 endif()
 
 # ── Tools ───────────────────────────────────────────────────────────────────

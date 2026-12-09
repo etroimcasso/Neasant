@@ -35,6 +35,7 @@ using neasant::Mirroring;
 using neasant::Nes;
 using neasant::NesConfig;
 using neasant::NesState;
+using neasant::PpuDotEvent;
 using neasant::PpuInputs;
 using neasant::ppuNmiAsserted;
 using neasant::ppuPeekRegister;
@@ -88,8 +89,25 @@ struct Chip {
     state.warmingUp = false;
   }
 
-  void write(std::uint8_t port, std::uint8_t value) { ppuWrite(state, port, value, inputs); }
-  std::uint8_t read(std::uint8_t port) { return ppuRead(state, port, inputs); }
+  // A port access. One through $2007 is followed by the five dots to its strobe dot,
+  // where the read loads the buffer or the write lands and `v` steps, and a write to
+  // $2006 by the three dots to its load of `v`, so a case reads the access's effect; the
+  // dots themselves are ppu_bus_test's and ppu_midframe_test's.
+  void write(std::uint8_t port, std::uint8_t value) {
+    ppuWrite(state, port, value, inputs);
+    if (port == 7) settle();
+    if (port == 6) {
+      for (int dot = 0; dot < 3; ++dot) ppuTickDot(state, false, inputs);
+    }
+  }
+  std::uint8_t read(std::uint8_t port) {
+    const std::uint8_t value = ppuRead(state, port, inputs);
+    if (port == 7) settle();
+    return value;
+  }
+  void settle() {
+    for (int dot = 0; dot < 5; ++dot) ppuTickDot(state, false, inputs);
+  }
 
   // Sets the current address through the two writes to $2006.
   void address(std::uint16_t v) {
@@ -405,7 +423,7 @@ TEST(PpuPorts, TheBusDecaysBitByBitAfterTheCount) {
   Chip chip;
   chip.inputs.busDecayDots = 10;
   const auto tick = [&chip](int dots) {
-    for (int i = 0; i < dots; ++i) ppuTickDot(chip.state, false);
+    for (int i = 0; i < dots; ++i) ppuTickDot(chip.state, false, chip.inputs);
   };
   chip.write(5, 0xFF);
   EXPECT_EQ(chip.state.ioLatchDecay[0], 10u);
@@ -590,15 +608,16 @@ TEST(PpuPorts, ResetKeepsWhatItKeeps) {
 TEST(PpuFrame, TheFlagSetsAtDot1OfScanline241AndClearsAtDot1OfScanline261) {
   // NESdev wiki, "NMI", Operation; "PPU frame timing", VBL Flag Timing: 6820 dots
   // apart; "PPU power up state": the clear ends the warm-up.
+  Chip chip;
   PpuState p;
-  const auto tick = [&p](int dots) {
-    for (int i = 0; i < dots; ++i) ppuTickDot(p, false);
+  const auto tick = [&p, &chip](int dots) {
+    for (int i = 0; i < dots; ++i) ppuTickDot(p, false, chip.inputs);
   };
   tick(82181);
   EXPECT_EQ(p.scanline, 241);
   EXPECT_EQ(p.dot, 0);
   EXPECT_FALSE(p.vblank);
-  EXPECT_FALSE(ppuTickDot(p, false));
+  EXPECT_EQ(ppuTickDot(p, false, chip.inputs), PpuDotEvent::VerticalBlank);
   EXPECT_EQ(p.dot, 1);
   EXPECT_TRUE(p.vblank);
   EXPECT_TRUE(p.warmingUp);
@@ -606,14 +625,14 @@ TEST(PpuFrame, TheFlagSetsAtDot1OfScanline241AndClearsAtDot1OfScanline261) {
   EXPECT_EQ(p.scanline, 261);
   EXPECT_EQ(p.dot, 0);
   EXPECT_TRUE(p.vblank);
-  EXPECT_FALSE(ppuTickDot(p, false));
+  EXPECT_EQ(ppuTickDot(p, false, chip.inputs), PpuDotEvent::None);
   EXPECT_EQ(p.dot, 1);
   EXPECT_FALSE(p.vblank);
   EXPECT_FALSE(p.warmingUp);
   tick(339);
   EXPECT_EQ(p.scanline, 261);
   EXPECT_EQ(p.dot, 340);
-  EXPECT_TRUE(ppuTickDot(p, false));
+  EXPECT_EQ(ppuTickDot(p, false, chip.inputs), PpuDotEvent::FrameEnded);
   EXPECT_EQ(p.scanline, 0);
   EXPECT_EQ(p.dot, 0);
   EXPECT_TRUE(p.odd);
@@ -622,13 +641,14 @@ TEST(PpuFrame, TheFlagSetsAtDot1OfScanline241AndClearsAtDot1OfScanline261) {
 TEST(PpuFrame, AStatusReadUnderWayBlocksTheSet) {
   // NESdev wiki, "PPU frame timing", VBL Flag Timing: a read one dot before the set
   // reads the flag clear and the flag is never set that frame.
+  Chip chip;
   PpuState p;
-  for (int i = 0; i < 82181; ++i) ppuTickDot(p, false);
-  EXPECT_FALSE(ppuTickDot(p, true));
+  for (int i = 0; i < 82181; ++i) ppuTickDot(p, false, chip.inputs);
+  EXPECT_EQ(ppuTickDot(p, true, chip.inputs), PpuDotEvent::VerticalBlank);
   EXPECT_EQ(p.scanline, 241);
   EXPECT_EQ(p.dot, 1);
   EXPECT_FALSE(p.vblank);
-  for (int i = 0; i < 6820; ++i) ppuTickDot(p, false);
+  for (int i = 0; i < 6820; ++i) ppuTickDot(p, false, chip.inputs);
   EXPECT_EQ(p.scanline, 261);
   EXPECT_EQ(p.dot, 1);
   EXPECT_FALSE(p.vblank);
@@ -637,11 +657,12 @@ TEST(PpuFrame, AStatusReadUnderWayBlocksTheSet) {
 TEST(PpuFrame, AnOddFrameSkipsADotWithRenderingEnabled) {
   // NESdev wiki, "PPU frame timing", Even/Odd Frames; "PPU registers", PPUMASK,
   // Rendering control: either enable bit enables rendering.
+  Chip chip;
   PpuState p;
   p.warmingUp = false;
-  const auto frame = [&p] {
+  const auto frame = [&p, &chip] {
     int dots = 1;
-    while (!ppuTickDot(p, false)) ++dots;
+    while (ppuTickDot(p, false, chip.inputs) != PpuDotEvent::FrameEnded) ++dots;
     return dots;
   };
   p.mask = 0x08;
@@ -880,7 +901,7 @@ TEST(PpuPowerOn, PowerOnIsTheDocumentedState) {
   const PpuState& p = m.state().ppu;
   EXPECT_EQ(p.ctrl, 0);
   EXPECT_EQ(p.mask, 0);
-  EXPECT_TRUE(p.vblank);
+  EXPECT_FALSE(p.vblank);
   EXPECT_EQ(p.oamAddr, 0);
   EXPECT_EQ(p.v, 0);
   EXPECT_EQ(p.t, 0);
@@ -900,9 +921,9 @@ TEST(PpuPowerOn, PowerOnIsTheDocumentedState) {
   EXPECT_EQ(p.oam[1], 0x34);
   EXPECT_EQ(p.oam[255], 0x12);  // 255 mod 3 is 0
 
-  const Nes z(NesConfig{.rom = image, .vblankAtPowerOn = false});
+  const Nes z(NesConfig{.rom = image, .vblankAtPowerOn = true});
   const PpuState& zp = z.state().ppu;
-  EXPECT_FALSE(zp.vblank);
+  EXPECT_TRUE(zp.vblank);
   const auto zero = [](std::uint8_t byte) { return byte == 0; };
   EXPECT_TRUE(std::all_of(zp.palette.begin(), zp.palette.end(), zero));
   EXPECT_TRUE(std::all_of(zp.oam.begin(), zp.oam.end(), zero));
@@ -929,14 +950,23 @@ TEST(PpuPowerOn, ResetResetsThePpuWithTheCpu) {
     s.ppu.odd = true;
   });
   EXPECT_EQ(m.run(1000u * 12u), 1000u * 12u);
+  // 3000 dots of rendering from dot 200 of scanline 100 have moved the current address:
+  // nine steps of Y take fine Y 2 and coarse Y 8 to fine Y 3 and coarse Y 9, and on
+  // scanline 109 sixteen steps of coarse X, from the 18 that `t`'s 16 and dots 328 and
+  // 336 leave, take it past 31 into the nametable beside, to 2.
+  EXPECT_EQ(m.state().ppu.v, 0x3122);
+  // The evaluation moved the OAM address too: dots 257-320 of scanline 108 held it at 0,
+  // and on scanline 109 the thirty-three sprites looked at by dot 131, none in range,
+  // moved it four bytes each.
+  EXPECT_EQ(m.state().ppu.oamAddr, 0x84);
   const std::uint64_t before = m.state().master;
   m.reset();
   const PpuState& p = m.state().ppu;
   EXPECT_EQ(p.ctrl, 0);
   EXPECT_EQ(p.mask, 0);
   EXPECT_TRUE(p.vblank);
-  EXPECT_EQ(p.oamAddr, 0x12);
-  EXPECT_EQ(p.v, 0x2108);
+  EXPECT_EQ(p.oamAddr, 0x84);
+  EXPECT_EQ(p.v, 0x3122);
   EXPECT_EQ(p.t, 0);
   EXPECT_EQ(p.x, 0);
   EXPECT_FALSE(p.w);
