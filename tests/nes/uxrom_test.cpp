@@ -779,14 +779,14 @@ using Palette = std::array<std::uint8_t, 16>;
 // (NESdev wiki, "PPU palettes", Memory Map and Backdrop override).
 std::uint16_t backgroundDot(const Palette& palette, std::uint8_t paletteNumber,
                             std::uint8_t colour, std::uint8_t emphasis = 0) {
-  const std::uint8_t entry = colour == 0 ? palette[0] : palette[paletteNumber * 4 + colour];
+  const std::uint8_t entry =
+      colour == 0 ? palette[0] : palette[static_cast<std::size_t>(paletteNumber * 4 + colour)];
   return static_cast<std::uint16_t>(entry | (emphasis << 6));
 }
 
 // A screen's dot at a position through a tile set.
-template <class Tiles>
-std::uint16_t screenDot(const Screen& screen, const Tiles& tiles, const Palette& palette, int x,
-                        int y, std::uint8_t emphasis = 0) {
+std::uint16_t screenDot(const Screen& screen, std::span<const Tile> tiles, const Palette& palette,
+                        int x, int y, std::uint8_t emphasis = 0) {
   const Tile& tile = tiles[screen.tileAt(x, y)];
   return backgroundDot(palette, screen.paletteAt(x, y), tile.colour(x & 7, y & 7), emphasis);
 }
