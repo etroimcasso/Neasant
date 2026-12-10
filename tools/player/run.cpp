@@ -8,13 +8,16 @@
 #include <stdexcept>
 #include <utility>
 
+#include "SDL3/SDL_audio.h"
 #include "SDL3/SDL_error.h"
 #include "SDL3/SDL_events.h"
+#include "SDL3/SDL_filesystem.h"
 #include "SDL3/SDL_hints.h"
 #include "SDL3/SDL_keyboard.h"
 #include "SDL3/SDL_keycode.h"
 #include "SDL3/SDL_pixels.h"
 #include "SDL3/SDL_scancode.h"
+#include "SDL3/SDL_stdinc.h"
 #include "SDL3/SDL_surface.h"
 #include "SDL3/SDL_timer.h"
 #include "player/default_nespad.h"
@@ -145,11 +148,35 @@ constexpr KeyId kModifierKeys[] = {SDL_SCANCODE_LCTRL, SDL_SCANCODE_RCTRL, SDL_S
 
 }  // namespace
 
+std::optional<std::filesystem::path> userFilesRoot(std::string& error) {
+  // The environment is read through SDL's own reader (SDL_stdinc.h, SDL_getenv): the
+  // standard one is marked unsafe on one of the platforms this builds for, and SDL's is
+  // linked in.
+  if (const char* elsewhere = SDL_getenv("NEASANT_USER_FILES");
+      elsewhere != nullptr && *elsewhere != '\0') {
+    return std::filesystem::path(elsewhere);
+  }
+  // An empty organization puts the directory at the top of the platform's per-user
+  // location rather than under a folder named for one (SDL_filesystem.h,
+  // SDL_GetPrefPath).
+  char* const answered = SDL_GetPrefPath("", "Neasant");
+  if (answered == nullptr) {
+    error = SDL_GetError();
+    return std::nullopt;
+  }
+  std::filesystem::path root(answered);
+  SDL_free(answered);
+  return root;
+}
+
 Run::Run(RunOptions options) : options_(std::move(options)) {}
 
-// The gamepads first, then the texture before the renderer that made it, the renderer
-// before the window it draws into; SDL_Quit is the host's, after this.
+// The stream first, which closes the device opened with it (SDL_audio.h,
+// SDL_DestroyAudioStream), then the gamepads, then the texture before the renderer that
+// made it, the renderer before the window it draws into; SDL_Quit is the host's, after
+// this, since a stream destroyed after it reaches a device the shutdown has freed.
 Run::~Run() {
+  if (stream_ != nullptr) SDL_DestroyAudioStream(stream_);
   for (const Pad& pad : pads_) SDL_CloseGamepad(pad.handle);
   if (texture_ != nullptr) SDL_DestroyTexture(texture_);
   if (renderer_ != nullptr) SDL_DestroyRenderer(renderer_);
@@ -162,22 +189,31 @@ void Run::say(const std::string& line) const {
 
 std::optional<Refusal> Run::prepare() {
   if (machine_) return std::nullopt;
-  // The pad configuration: the built-in one, or --config's filled from it, read before
-  // anything opens so one that does not read refuses the run here. Its key names are
-  // resolved against SDL's names for keys, which need no subsystem.
+  // The store first, since a person's own mapping may be in it. A platform that does
+  // not say where a person's files go refuses nothing: the run goes on with no save.
+  std::string filesError;
+  filesRoot_ = userFilesRoot(filesError);
+  if (!filesRoot_) say("no user files: " + filesError + "; this run keeps no save\n");
+  const std::optional<UserFiles> files =
+      filesRoot_ ? std::optional<UserFiles>(UserFiles(*filesRoot_)) : std::nullopt;
+
+  // The pad configuration: --config's, else the store's own, else the built-in one,
+  // either of the first two filled from the built-in one; read before anything opens so
+  // one that does not read refuses the run here. Its key names are resolved against
+  // SDL's names for keys, which need no subsystem.
   std::string error;
   const std::optional<PadConfig> shipped = parsePadConfig(kDefaultPadConfig, error);
   if (!shipped) return refusal("the built-in configuration does not read: " + error);
-  const std::string mapping =
-      options_.configPath.empty() ? std::string("the built-in configuration") : options_.configPath;
-  if (options_.configPath.empty()) {
+  const std::string configPath = chooseConfigPath(options_.configPath, files ? &*files : nullptr);
+  const std::string mapping = configPath.empty() ? std::string("the built-in configuration") : configPath;
+  if (configPath.empty()) {
     config_ = *shipped;
   } else {
-    const std::optional<std::vector<std::uint8_t>> text = readFile(options_.configPath);
-    if (!text) return refusal("cannot open " + options_.configPath);
+    const std::optional<std::vector<std::uint8_t>> text = readFile(configPath);
+    if (!text) return refusal("cannot open " + configPath);
     const std::optional<PadConfig> theirs =
         parsePadConfig(std::string(text->begin(), text->end()), error);
-    if (!theirs) return refusal(options_.configPath + ": " + error);
+    if (!theirs) return refusal(configPath + ": " + error);
     config_ = *theirs;
     fillFrom(config_, *shipped);
   }
@@ -214,11 +250,45 @@ std::optional<Refusal> Run::prepare() {
   chunk_ = clock_.masterCyclesPerFrame / 4u;
   bound_ = secondsToMasterCycles(options_.seconds, clock_);
   pixels_.assign(static_cast<std::size_t>(kPictureDots) * kPixelBytes, 0u);
+  // The most frames one step yields, plus one; a drain past it would leave the rest
+  // queued in the machine for the next (Nes::takeFrames, nes.h), not lose them.
+  samples_.assign(mostFramesIn(chunk_, machine_->audioRate(), clock_) + 1u, 0);
   stem_ = std::filesystem::path(options_.image).stem().string();
+
+  // A cartridge with a battery: its kept save put into the machine through the state
+  // value before the first instruction, and the observer set after the restore, so the
+  // restore's own report is not made. The restore is made before any picture is watched,
+  // so it drops none.
+  if (files && machine_->saveDataSize() != 0u) {
+    save_.emplace(*files, UserFiles::saveNameFor(options_.image));
+    NesState state = machine_->state();
+    std::size_t found = 0;
+    std::size_t kept = 0;
+    switch (save_->loadInto(state.prgRam, found, kept)) {
+      case CartridgeSave::Load::Loaded:
+        machine_->restore(state);
+        say("save: " + save_->name() + "\n");
+        break;
+      case CartridgeSave::Load::NoFile:
+        say("save: " + save_->name() + ", new\n");
+        break;
+      case CartridgeSave::Load::WrongSize:
+        // Said whatever --quiet asks: a person's file is there and this run will not
+        // touch it.
+        std::cerr << "save: " << save_->name() << " holds " << found
+                  << " bytes and this cartridge keeps " << kept
+                  << "; it is left alone and this run keeps nothing\n";
+        save_.reset();
+        break;
+    }
+    if (save_) machine_->setSaveObserver(&*save_);
+  }
   return std::nullopt;
 }
 
-SDL_InitFlags Run::subsystems() const noexcept { return SDL_INIT_VIDEO | SDL_INIT_GAMEPAD; }
+SDL_InitFlags Run::subsystems() const noexcept {
+  return SDL_INIT_VIDEO | SDL_INIT_GAMEPAD | (options_.mute ? 0u : SDL_INIT_AUDIO);
+}
 
 std::optional<Refusal> Run::open() {
   if (auto refused = prepare()) return refused;
@@ -265,6 +335,7 @@ std::optional<Refusal> Run::open() {
   }
   say(std::string(pacing_.locked ? "held to the display at " : "the console's own ") +
       rateText(milliFps(pacing_.rate)) + " Hz\n");
+  if (!options_.mute) openSound();
 
   const std::uint64_t now = SDL_GetTicksNS();
   anchor_ = now;
@@ -290,10 +361,25 @@ bool Run::step() {
     machine_->reset();
   }
   machine_->run(chunk_);
+  drainSound();
   return true;
 }
 
 int Run::close() {
+  // The machine reports the save at a frame's end and a window closes anywhere, so what
+  // the last frames left is written here, and nothing when nothing moved.
+  if (save_) {
+    machine_->setSaveObserver(nullptr);
+    save_->changed(machine_->state().prgRam);
+    if (!save_->error().empty()) {
+      if (!saveSaid_) {
+        saveSaid_ = true;
+        std::cerr << "save: " << save_->error() << "; the run goes on\n";
+      }
+    } else if (save_->wrote()) {
+      say("save: kept in " + save_->name() + "\n");
+    }
+  }
   machine_->setFrameObserver(nullptr);
   // The first frame carries the window's and the machine's opening, so the mean is taken
   // from its end.
@@ -333,6 +419,12 @@ void Run::frame(const VideoFrame& picture) {
   // hold is what a person held after this frame's wait and ahead of the program's read.
   pump();
   setPads();
+  // A disk that refused the save at an earlier frame's end is said at the next picture,
+  // once, and the game goes on.
+  if (save_ && !saveSaid_ && !save_->error().empty()) {
+    saveSaid_ = true;
+    std::cerr << "save: " << save_->error() << "; the run goes on\n";
+  }
   const std::uint64_t now = SDL_GetTicksNS();
   lastFrame_ = now;
   if (frames_ == 1u) firstFrameEnd_ = now;
@@ -451,6 +543,40 @@ Joypad Run::keysDown() {
 void Run::setPads() {
   machine_->setJoypad(JoypadPort::One, portHeld(JoypadPort::One));
   machine_->setJoypad(JoypadPort::Two, portHeld(JoypadPort::Two));
+}
+
+void Run::openSound() {
+  // Where the run is not held to the display, the pacing's rate is the console's and
+  // this is the machine's own rate.
+  const std::uint32_t rate =
+      pacedSampleRate(machine_->audioRate(), consoleFrameRate(clock_), pacing_.rate);
+  // The stream's spec is the side the frames are put on: one 16-bit channel, the
+  // machine's one output (Nes::takeFrames, nes.h), at that rate; SDL converts to the
+  // device's own format. The call opens the default device, makes the stream and binds
+  // it, and the device begins paused (SDL_audio.h, SDL_OpenAudioDeviceStream).
+  const SDL_AudioSpec spec{.format = SDL_AUDIO_S16, .channels = 1, .freq = static_cast<int>(rate)};
+  stream_ = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, nullptr, nullptr);
+  if (stream_ == nullptr) {
+    say(std::string("no sound: ") + SDL_GetError() + "\n");
+    return;
+  }
+  queueBound_ = queueBoundBytes(rate);
+  SDL_ResumeAudioStreamDevice(stream_);
+}
+
+void Run::drainSound() {
+  // Drained whether or not anything plays, so the machine's queue stays bounded under
+  // --mute and with no device.
+  const std::size_t count = machine_->takeFrames(samples_);
+  if (stream_ == nullptr || count == 0u) return;
+  // The machine is paced to a frame interval and the device consumes at its own crystal,
+  // so the two drift apart slowly. Past the bound the chunk is left out, which costs a
+  // quarter of a frame of sound and brings the queue back (SDL_audio.h,
+  // SDL_GetAudioStreamQueued: the bytes put and not yet consumed, -1 on a failure).
+  if (SDL_GetAudioStreamQueued(stream_) > queueBound_) return;
+  if (!SDL_PutAudioStreamData(stream_, samples_.data(), static_cast<int>(count * kFrameBytes))) {
+    failedOnce("the sound could not be queued");
+  }
 }
 
 std::uint64_t Run::owedAt(std::uint64_t frames) const noexcept {

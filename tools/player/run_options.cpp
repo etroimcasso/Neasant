@@ -54,8 +54,10 @@ std::string helpText(std::string_view program) {
       "                       let the player choose based on your display\n"
       "                       (default auto)\n"
       "  --seconds N          quit after N seconds of game time\n"
+      "  --mute               don't play the sound\n"
       "  --quiet              don't print the run's status lines\n"
       "  --default-config     print the built-in controller mapping and exit\n"
+      "  --user-files         print where the player keeps its files and exit\n"
       "  -h, --help           print this list and exit\n"
       "  --                   everything after it is the image, whatever it starts\n"
       "                       with\n";
@@ -71,6 +73,7 @@ std::variant<RunOptions, Request, Refusal> parseCommandLine(std::span<const std:
   bool vsyncGiven = false;
   bool secondsGiven = false;
   bool quietGiven = false;
+  bool muteGiven = false;
   bool operandsOnly = false;
 
   for (std::size_t at = 0; at < arguments.size(); ++at) {
@@ -102,6 +105,8 @@ std::variant<RunOptions, Request, Refusal> parseCommandLine(std::span<const std:
       return Request::PrintHelp;
     } else if (arg == "--default-config") {
       return Request::PrintDefaultConfig;
+    } else if (arg == "--user-files") {
+      return Request::PrintUserFiles;
     } else if (arg == "--") {
       operandsOnly = true;
     } else if (arg == "--scale") {
@@ -149,6 +154,9 @@ std::variant<RunOptions, Request, Refusal> parseCommandLine(std::span<const std:
     } else if (arg == "--quiet") {
       if (const auto refused = once(quietGiven)) return *refused;
       options.quiet = true;
+    } else if (arg == "--mute") {
+      if (const auto refused = once(muteGiven)) return *refused;
+      options.mute = true;
     } else if (!arg.empty() && arg.front() == '-') {
       return refuse(program, "`" + arg + "` is not an option");
     } else {

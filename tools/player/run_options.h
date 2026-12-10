@@ -13,11 +13,12 @@
 //   }
 //
 // The arguments are read in order and the first that settles the parse wins: `--help`,
-// `-h` or `--default-config` answers the request as soon as it is read, and an argument
-// that does not read answers the refusal as soon as it is reached, whatever follows
-// either. After the last argument a command line without an image is refused. A
-// refusal's text is the whole of what the tool prints for it, ending in a newline: the
-// option list, then the program's name and what was wrong, last; its code is 2.
+// `-h`, `--default-config` or `--user-files` answers the request as soon as it is read,
+// and an argument that does not read answers the refusal as soon as it is reached,
+// whatever follows either. After the last argument a command line without an image is
+// refused. A refusal's text is the whole of what the tool prints for it, ending in a
+// newline: the option list, then the program's name and what was wrong, last; its code
+// is 2.
 
 #include <cstdint>
 #include <span>
@@ -38,6 +39,7 @@ struct RunOptions {
   std::uint64_t seconds = 0;  // --seconds of the console's clock; 0 runs until the window closes
   unsigned scale = 3u;        // --scale: the window, in multiples of the picture; never 0
   bool quiet = false;         // --quiet: the status lines held back
+  bool mute = false;          // --mute: no playback device is opened; the frames are drained and dropped
 };
 
 // The largest scale the parser accepts: the window at it is 2 147 483 392 pixels across,
@@ -55,8 +57,9 @@ struct Refusal {
   int code = 2;
 };
 
-// The requests that print and exit: the help, and the built-in pad configuration.
-enum class Request : std::uint8_t { PrintHelp, PrintDefaultConfig };
+// The requests that print and exit: the help, the built-in pad configuration, and where the
+// player keeps its files.
+enum class Request : std::uint8_t { PrintHelp, PrintDefaultConfig, PrintUserFiles };
 
 // Reads `arguments`, the command line after the program's name; `program` is the name
 // the usage, the help and the refusals print.

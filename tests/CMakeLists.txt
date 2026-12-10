@@ -334,3 +334,16 @@ target_link_libraries(player_display_test PRIVATE neasant_player)
 neasant_add_test(player_pads_test tools/player_pads_test.cpp LINK neasant_player)
 target_compile_definitions(player_pads_test PRIVATE
   NEASANT_DEFAULT_NESPAD="${PROJECT_SOURCE_DIR}/tools/player/default.nespad")
+
+# The player's files and sound: the store rooted at a directory of the case's own, a name
+# refused where it could leave the store, a write made whole through a sibling and read
+# back, the save named for the image's file name alone, the mapping taken in its order;
+# the cartridge's save through the machine on an authored battery cartridge, a kept file
+# loaded before the first instruction and not written back, a file of another size left
+# alone, the file written at the end of the frame that changed it, the same bytes not
+# written again, a disk that refuses kept and not thrown, the close's last write; and the
+# sound's figures, the most frames a step yields and the queue's bound, against the
+# machine's own drains. Nothing here opens a device, so every case runs on a runner with
+# no display. The authored-image helpers are the machine tests'.
+neasant_add_test(player_files_test tools/player_files_test.cpp LINK neasant_player)
+target_include_directories(player_files_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/nes)

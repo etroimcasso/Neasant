@@ -3,10 +3,12 @@
 # rate a held run tells its device, the window's size, a run's length), the command line
 # read into a run's options, and the pads (the vocabulary a press on a modern pad is
 # named by, the configuration file that gives the machine's eight buttons their keys and
-# pad positions, which port a controller takes). It opens no device, reads no event and
-# includes nothing of SDL, so every case over it runs wherever the suite runs. tools/ is
-# on its public include path, so a header is included as player/display.h.
-add_library(neasant_player STATIC run_options.cpp pads.cpp pad_config.cpp)
+# pad positions, which port a controller takes), the store a person's files are kept in
+# with the cartridge's save as the machine's save observer, and the sound's two figures.
+# It opens no device, reads no event and includes nothing of SDL, so every case over it
+# runs wherever the suite runs. tools/ is on its public include path, so a header is
+# included as player/display.h.
+add_library(neasant_player STATIC run_options.cpp pads.cpp pad_config.cpp user_files.cpp)
 # It reads the library's headers and calls the button names nes.h declares, and links
 # nothing: a target that links it names neasant::neasant after it, once.
 target_include_directories(neasant_player PUBLIC

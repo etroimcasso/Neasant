@@ -4,8 +4,9 @@
 // gamepads on the two controller ports.
 //
 //   nes_player <image> [--scale N] [--palette <file>] [--config <file>] [--vsync on|off|auto]
-//              [--seconds N] [--quiet]
+//              [--seconds N] [--mute] [--quiet]
 //   nes_player --default-config
+//   nes_player --user-files
 //   nes_player --help
 //
 // The window shows each picture the PPU finishes, 256 by 240 dots times the scale, every
@@ -19,17 +20,29 @@
 // Which one the run took is the first thing it says after the mapping (display.h).
 //
 // The keyboard and every gamepad plugged in drive the controller ports through a pad
-// configuration, the built-in one, which --default-config prints with its comments, or
-// the file --config names. A pad is read by where its buttons sit, so one configuration
+// configuration: the file --config names, else config/input/default.nespad under the
+// directory --user-files prints, else the built-in one, which --default-config prints
+// with its comments. A pad is read by where its buttons sit, so one configuration
 // plays the same way round on every pad; the keyboard and a pad on one port add
 // together; the configuration's one chord presses the console's reset button. The run
 // ends when the window is closed or when --seconds of the console's clock have been
 // spent.
 //
+// The sound goes to the default playback device as the machine makes it, one 16-bit
+// channel, the console's one output through its own output filters, at the rate the
+// machine makes it or a shade under where the run is held to a slower display, so the
+// sound stays with the picture; --mute opens no device and the machine runs silent. A
+// cartridge whose header declares a battery keeps what it writes in
+// saves/<cartridge>.sav under the directory --user-files prints, read into the machine
+// before its first instruction and written as the machine reports it changed;
+// NEASANT_USER_FILES moves that directory whole.
+//
 // The command exits 0 when the run ends; 1 when the image, the palette file or the
 // configuration cannot be opened or read, the machine or the decoder refuses it, or SDL
 // cannot start or open the window, saying which on stderr; and 2, with the usage, on
-// arguments it cannot read. --help prints every argument with what it means and exits 0.
+// arguments it cannot read. --help prints every argument with what it means and exits 0;
+// --user-files prints the directory and exits 0, or 1 where the platform does not say
+// where a user's files go.
 
 #include <iostream>
 #include <string>
@@ -70,6 +83,16 @@ int main(int argc, char** argv) {
     // what is copied is what runs.
     if (*request == player::Request::PrintDefaultConfig) {
       std::cout << player::kDefaultPadConfig;
+    } else if (*request == player::Request::PrintUserFiles) {
+      // The one way to learn the path without knowing the platform's rule: no image, no
+      // window, nothing opened.
+      std::string error;
+      const auto root = player::userFilesRoot(error);
+      if (!root) {
+        std::cerr << "the platform did not say where a user's files go: " << error << "\n";
+        return 1;
+      }
+      std::cout << root->string() << "\n";
     } else {
       std::cout << player::helpText(argv[0]);
     }
@@ -86,8 +109,8 @@ int main(int argc, char** argv) {
   }
 
   // SDL is shut down by this once it has started. It is declared before the run, which
-  // holds the window, the renderer, the texture and the gamepads SDL gave out, so the
-  // run is destroyed first on every path out of main.
+  // holds the stream, the window, the renderer, the texture and the gamepads SDL gave
+  // out, so the run is destroyed first on every path out of main.
   struct Shutdown {
     bool started = false;
     ~Shutdown() {

@@ -15,10 +15,11 @@
 // hundred, the frames' deadlines on a held run against the machine's own deadline, the
 // sample rate a held run tells its device, the pacing under each --vsync choice, the
 // window's size at a scale, rates as thousandths and as text, and a run's length in
-// master cycles. The command line: an image alone, every option read, the scale's two
-// edges, the help and the built-in configuration each answered as soon as it is asked
-// for, the help naming every option, each refusal by its text and exit code, `--` ending
-// the options, and the arguments read in order.
+// master cycles. The command line: an image alone, every option read, --mute among them,
+// the scale's two edges, the help, the built-in configuration and the user files'
+// directory each answered as soon as it is asked for, the help naming every option, each
+// refusal by its text and exit code, `--` ending the options, and the arguments read in
+// order.
 // A refusal prints the option list whole, then the program's name and what was wrong.
 // Every figure is derived from the NTSC clock, 236 250 000 / 11 Hz over 357 368 master
 // cycles a frame (clock.h), and the display rates named in each case.
@@ -236,11 +237,12 @@ TEST(PlayerCommandLine, AnImageAloneRunsWithTheDefaults) {
   EXPECT_EQ(options.seconds, 0u);
   EXPECT_EQ(options.scale, 3u);
   EXPECT_FALSE(options.quiet);
+  EXPECT_FALSE(options.mute);
 }
 
 TEST(PlayerCommandLine, EveryOptionIsRead) {
   const RunOptions options = optionsOf({"--scale", "4", "--palette", "own.pal", "--config", "own.nespad", "--vsync",
-                                       "off", "--seconds", "10", "--quiet", "game.nes"});
+                                       "off", "--seconds", "10", "--mute", "--quiet", "game.nes"});
   EXPECT_EQ(options.image, "game.nes");
   EXPECT_EQ(options.palettePath, "own.pal");
   EXPECT_EQ(options.configPath, "own.nespad");
@@ -248,6 +250,7 @@ TEST(PlayerCommandLine, EveryOptionIsRead) {
   EXPECT_EQ(options.seconds, 10u);
   EXPECT_EQ(options.scale, 4u);
   EXPECT_TRUE(options.quiet);
+  EXPECT_TRUE(options.mute);
   EXPECT_EQ(optionsOf({"game.nes", "--vsync", "on"}).vsync, Vsync::On);
   EXPECT_EQ(optionsOf({"game.nes", "--vsync", "auto"}).vsync, Vsync::Auto);
   // The image may come anywhere among the options.
@@ -262,8 +265,8 @@ TEST(PlayerCommandLine, TheScaleHasTwoEdges) {
 }
 
 TEST(PlayerCommandLine, APrintRequestIsAnsweredAsSoonAsItIsRead) {
-  // The help, and the built-in configuration: each is answered where it is read,
-  // whatever follows it, and the first of the two on the line is the one answered.
+  // The help, the built-in configuration and the user files' directory: each is answered
+  // where it is read, whatever follows it, and the first on the line is the one answered.
   struct Case {
     std::vector<const char*> arguments;
     Request request;
@@ -279,6 +282,11 @@ TEST(PlayerCommandLine, APrintRequestIsAnsweredAsSoonAsItIsRead) {
       {{"game.nes", "--default-config"}, Request::PrintDefaultConfig},
       {{"--default-config", "--bogus"}, Request::PrintDefaultConfig},
       {{"--default-config", "--help"}, Request::PrintDefaultConfig},
+      {{"--user-files"}, Request::PrintUserFiles},
+      {{"game.nes", "--user-files"}, Request::PrintUserFiles},
+      {{"--user-files", "--bogus"}, Request::PrintUserFiles},
+      {{"--user-files", "--help"}, Request::PrintUserFiles},
+      {{"--help", "--user-files"}, Request::PrintHelp},
   };
   for (const Case& c : cases) {
     const auto parsed = parse(c.arguments);
@@ -293,8 +301,8 @@ TEST(PlayerCommandLine, TheHelpNamesEveryOption) {
   EXPECT_EQ(usageText(kProgram), "usage: nes_player <image> [options]\n");
   EXPECT_EQ(help.rfind(usageText(kProgram), 0u), 0u) << "the help opens with the usage line";
   for (const std::string_view option :
-       {"--scale N", "--palette <file>", "--config <file>", "--vsync on|off|auto", "--seconds N", "--quiet",
-        "--default-config", "-h, --help", "\n  --  ", "(default 3)", "(default auto)"}) {
+       {"--scale N", "--palette <file>", "--config <file>", "--vsync on|off|auto", "--seconds N", "--mute", "--quiet",
+        "--default-config", "--user-files", "-h, --help", "\n  --  ", "(default 3)", "(default auto)"}) {
     EXPECT_NE(help.find(option), std::string::npos) << option;
   }
 }
@@ -328,6 +336,7 @@ TEST(PlayerCommandLine, ARefusalSaysWhyThenTheUsageAndNamesHelp) {
       {{"game.nes", "--vsync", "on", "--vsync", "off"}, "--vsync is given twice"},
       {{"game.nes", "--seconds", "1", "--seconds", "2"}, "--seconds is given twice"},
       {{"game.nes", "--quiet", "--quiet"}, "--quiet is given twice"},
+      {{"game.nes", "--mute", "--mute"}, "--mute is given twice"},
   };
   for (const Case& c : cases) {
     const Refusal refusal = refusalOf(c.arguments);
