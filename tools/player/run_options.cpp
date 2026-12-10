@@ -48,11 +48,14 @@ std::string helpText(std::string_view program) {
       "                       (default 3)\n"
       "  --palette <file>     decode the picture through your own .pal file, 64 or\n"
       "                       512 entries (default: the built-in NTSC table)\n"
+      "  --config <file>      use your own controller mapping (--default-config shows\n"
+      "                       the format)\n"
       "  --vsync on|off|auto  sync to the display, run at the console's own rate, or\n"
       "                       let the player choose based on your display\n"
       "                       (default auto)\n"
       "  --seconds N          quit after N seconds of game time\n"
       "  --quiet              don't print the run's status lines\n"
+      "  --default-config     print the built-in controller mapping and exit\n"
       "  -h, --help           print this list and exit\n"
       "  --                   everything after it is the image, whatever it starts\n"
       "                       with\n";
@@ -64,6 +67,7 @@ std::variant<RunOptions, Request, Refusal> parseCommandLine(std::span<const std:
   RunOptions options;
   bool scaleGiven = false;
   bool paletteGiven = false;
+  bool configGiven = false;
   bool vsyncGiven = false;
   bool secondsGiven = false;
   bool quietGiven = false;
@@ -96,6 +100,8 @@ std::variant<RunOptions, Request, Refusal> parseCommandLine(std::span<const std:
       if (const auto refused = image()) return *refused;
     } else if (arg == "-h" || arg == "--help") {
       return Request::PrintHelp;
+    } else if (arg == "--default-config") {
+      return Request::PrintDefaultConfig;
     } else if (arg == "--") {
       operandsOnly = true;
     } else if (arg == "--scale") {
@@ -112,6 +118,11 @@ std::variant<RunOptions, Request, Refusal> parseCommandLine(std::span<const std:
       const auto value = next();
       if (const auto* refused = std::get_if<Refusal>(&value)) return *refused;
       options.palettePath = std::get<std::string>(value);
+    } else if (arg == "--config") {
+      if (const auto refused = once(configGiven)) return *refused;
+      const auto value = next();
+      if (const auto* refused = std::get_if<Refusal>(&value)) return *refused;
+      options.configPath = std::get<std::string>(value);
     } else if (arg == "--vsync") {
       if (const auto refused = once(vsyncGiven)) return *refused;
       const auto value = next();

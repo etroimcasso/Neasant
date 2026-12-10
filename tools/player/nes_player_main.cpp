@@ -1,8 +1,11 @@
 // nes_player: runs a cartridge image on the NES machine in a window, from power-on, the
 // picture decoded through a palette and shown at an integer scale, the run held to the
-// display it is shown on or paced to the console's own rate.
+// display it is shown on or paced to the console's own rate, the keyboard and the
+// gamepads on the two controller ports.
 //
-//   nes_player <image> [--scale N] [--palette <file>] [--vsync on|off|auto] [--seconds N] [--quiet]
+//   nes_player <image> [--scale N] [--palette <file>] [--config <file>] [--vsync on|off|auto]
+//              [--seconds N] [--quiet]
+//   nes_player --default-config
 //   nes_player --help
 //
 // The window shows each picture the PPU finishes, 256 by 240 dots times the scale, every
@@ -13,15 +16,20 @@
 // run is a sixth of a per cent slow by the wall clock with every cycle still emulated
 // exactly. A display at another rate leaves the run on the console's own, each frame
 // waited for against the console's clock; --vsync names either arrangement outright.
-// Which one the run took is the first thing it says (display.h).
+// Which one the run took is the first thing it says after the mapping (display.h).
 //
-// Both controller ports are empty. The run ends when the window is closed or when
-// --seconds of the console's clock have been spent.
+// The keyboard and every gamepad plugged in drive the controller ports through a pad
+// configuration, the built-in one, which --default-config prints with its comments, or
+// the file --config names. A pad is read by where its buttons sit, so one configuration
+// plays the same way round on every pad; the keyboard and a pad on one port add
+// together; the configuration's one chord presses the console's reset button. The run
+// ends when the window is closed or when --seconds of the console's clock have been
+// spent.
 //
-// The command exits 0 when the run ends; 1 when the image or the palette file cannot be
-// opened, the machine or the decoder refuses it, or SDL cannot start or open the window,
-// saying which on stderr; and 2, with the usage, on arguments it cannot read. --help
-// prints every argument with what it means and exits 0.
+// The command exits 0 when the run ends; 1 when the image, the palette file or the
+// configuration cannot be opened or read, the machine or the decoder refuses it, or SDL
+// cannot start or open the window, saying which on stderr; and 2, with the usage, on
+// arguments it cannot read. --help prints every argument with what it means and exits 0.
 
 #include <iostream>
 #include <string>
@@ -31,6 +39,7 @@
 #include "SDL3/SDL_error.h"
 #include "SDL3/SDL_init.h"
 #include "SDL3/SDL_main.h"  // SDL_SetMainReady: the tool keeps a main() of its own under SDL_MAIN_HANDLED
+#include "player/default_nespad.h"
 #include "player/run.h"
 #include "player/run_options.h"
 
@@ -56,8 +65,14 @@ int main(int argc, char** argv) {
     std::cerr << refusal->text;
     return refusal->code;
   }
-  if (std::holds_alternative<player::Request>(parsed)) {
-    std::cout << player::helpText(argv[0]);
+  if (const auto* request = std::get_if<player::Request>(&parsed)) {
+    // The built-in configuration is printed as the file the tool was built from, so
+    // what is copied is what runs.
+    if (*request == player::Request::PrintDefaultConfig) {
+      std::cout << player::kDefaultPadConfig;
+    } else {
+      std::cout << player::helpText(argv[0]);
+    }
     return 0;
   }
   const player::RunOptions& options = std::get<player::RunOptions>(parsed);
@@ -71,8 +86,8 @@ int main(int argc, char** argv) {
   }
 
   // SDL is shut down by this once it has started. It is declared before the run, which
-  // holds the window, the renderer and the texture SDL gave out, so the run is destroyed
-  // first on every path out of main.
+  // holds the window, the renderer, the texture and the gamepads SDL gave out, so the
+  // run is destroyed first on every path out of main.
   struct Shutdown {
     bool started = false;
     ~Shutdown() {

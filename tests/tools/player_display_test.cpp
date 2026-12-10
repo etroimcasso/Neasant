@@ -16,8 +16,9 @@
 // sample rate a held run tells its device, the pacing under each --vsync choice, the
 // window's size at a scale, rates as thousandths and as text, and a run's length in
 // master cycles. The command line: an image alone, every option read, the scale's two
-// edges, the help answered as soon as it is read and naming every option, each refusal
-// by its text and exit code, `--` ending the options, and the arguments read in order.
+// edges, the help and the built-in configuration each answered as soon as it is asked
+// for, the help naming every option, each refusal by its text and exit code, `--` ending
+// the options, and the arguments read in order.
 // A refusal prints the option list whole, then the program's name and what was wrong.
 // Every figure is derived from the NTSC clock, 236 250 000 / 11 Hz over 357 368 master
 // cycles a frame (clock.h), and the display rates named in each case.
@@ -230,6 +231,7 @@ TEST(PlayerCommandLine, AnImageAloneRunsWithTheDefaults) {
   const RunOptions options = optionsOf({"game.nes"});
   EXPECT_EQ(options.image, "game.nes");
   EXPECT_EQ(options.palettePath, "");
+  EXPECT_EQ(options.configPath, "");
   EXPECT_EQ(options.vsync, Vsync::Auto);
   EXPECT_EQ(options.seconds, 0u);
   EXPECT_EQ(options.scale, 3u);
@@ -237,10 +239,11 @@ TEST(PlayerCommandLine, AnImageAloneRunsWithTheDefaults) {
 }
 
 TEST(PlayerCommandLine, EveryOptionIsRead) {
-  const RunOptions options = optionsOf(
-      {"--scale", "4", "--palette", "own.pal", "--vsync", "off", "--seconds", "10", "--quiet", "game.nes"});
+  const RunOptions options = optionsOf({"--scale", "4", "--palette", "own.pal", "--config", "own.nespad", "--vsync",
+                                       "off", "--seconds", "10", "--quiet", "game.nes"});
   EXPECT_EQ(options.image, "game.nes");
   EXPECT_EQ(options.palettePath, "own.pal");
+  EXPECT_EQ(options.configPath, "own.nespad");
   EXPECT_EQ(options.vsync, Vsync::Off);
   EXPECT_EQ(options.seconds, 10u);
   EXPECT_EQ(options.scale, 4u);
@@ -258,14 +261,30 @@ TEST(PlayerCommandLine, TheScaleHasTwoEdges) {
   EXPECT_EQ(optionsOf({"game.nes", "--seconds", "78081456396"}).seconds, kMaxSeconds);
 }
 
-TEST(PlayerCommandLine, HelpIsAnsweredAsSoonAsItIsRead) {
-  const std::vector<std::vector<const char*>> lines = {
-      {"--help"}, {"-h"}, {"game.nes", "--help"}, {"--help", "--bogus"}, {"--scale", "4", "-h", "--scale", "x"}};
-  for (const std::vector<const char*>& arguments : lines) {
-    const auto parsed = parse(arguments);
+TEST(PlayerCommandLine, APrintRequestIsAnsweredAsSoonAsItIsRead) {
+  // The help, and the built-in configuration: each is answered where it is read,
+  // whatever follows it, and the first of the two on the line is the one answered.
+  struct Case {
+    std::vector<const char*> arguments;
+    Request request;
+  };
+  const Case cases[] = {
+      {{"--help"}, Request::PrintHelp},
+      {{"-h"}, Request::PrintHelp},
+      {{"game.nes", "--help"}, Request::PrintHelp},
+      {{"--help", "--bogus"}, Request::PrintHelp},
+      {{"--scale", "4", "-h", "--scale", "x"}, Request::PrintHelp},
+      {{"--help", "--default-config"}, Request::PrintHelp},
+      {{"--default-config"}, Request::PrintDefaultConfig},
+      {{"game.nes", "--default-config"}, Request::PrintDefaultConfig},
+      {{"--default-config", "--bogus"}, Request::PrintDefaultConfig},
+      {{"--default-config", "--help"}, Request::PrintDefaultConfig},
+  };
+  for (const Case& c : cases) {
+    const auto parsed = parse(c.arguments);
     const Request* request = std::get_if<Request>(&parsed);
-    ASSERT_NE(request, nullptr);
-    EXPECT_EQ(*request, Request::PrintHelp);
+    ASSERT_NE(request, nullptr) << c.arguments[0];
+    EXPECT_EQ(*request, c.request) << c.arguments[0];
   }
 }
 
@@ -274,8 +293,8 @@ TEST(PlayerCommandLine, TheHelpNamesEveryOption) {
   EXPECT_EQ(usageText(kProgram), "usage: nes_player <image> [options]\n");
   EXPECT_EQ(help.rfind(usageText(kProgram), 0u), 0u) << "the help opens with the usage line";
   for (const std::string_view option :
-       {"--scale N", "--palette <file>", "--vsync on|off|auto", "--seconds N", "--quiet", "-h, --help",
-        "\n  --  ", "(default 3)", "(default auto)"}) {
+       {"--scale N", "--palette <file>", "--config <file>", "--vsync on|off|auto", "--seconds N", "--quiet",
+        "--default-config", "-h, --help", "\n  --  ", "(default 3)", "(default auto)"}) {
     EXPECT_NE(help.find(option), std::string::npos) << option;
   }
 }
@@ -293,6 +312,7 @@ TEST(PlayerCommandLine, ARefusalSaysWhyThenTheUsageAndNamesHelp) {
       {{"a.nes", "b.nes"}, "`b.nes` is a second image after `a.nes`; give one, and put a path with spaces in quotes"},
       {{"game.nes", "--scale"}, "--scale needs a value"},
       {{"game.nes", "--palette"}, "--palette needs a value"},
+      {{"game.nes", "--config"}, "--config needs a value"},
       {{"game.nes", "--vsync"}, "--vsync needs a value"},
       {{"game.nes", "--seconds"}, "--seconds needs a value"},
       {{"game.nes", "--scale", "x"}, "--scale needs a whole number from 0 to 8388607"},
@@ -304,6 +324,7 @@ TEST(PlayerCommandLine, ARefusalSaysWhyThenTheUsageAndNamesHelp) {
       {{"game.nes", "--vsync", "maybe"}, "--vsync is on, off or auto, not `maybe`"},
       {{"game.nes", "--scale", "2", "--scale", "3"}, "--scale is given twice"},
       {{"game.nes", "--palette", "a.pal", "--palette", "b.pal"}, "--palette is given twice"},
+      {{"game.nes", "--config", "a.nespad", "--config", "b.nespad"}, "--config is given twice"},
       {{"game.nes", "--vsync", "on", "--vsync", "off"}, "--vsync is given twice"},
       {{"game.nes", "--seconds", "1", "--seconds", "2"}, "--seconds is given twice"},
       {{"game.nes", "--quiet", "--quiet"}, "--quiet is given twice"},

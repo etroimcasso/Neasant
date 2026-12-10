@@ -1,0 +1,4 @@
+# The pad configuration is built into the player at configure time and printed by
+# --default-config. It is checked out with the line endings it is stored with, so the text
+# built in, and what --default-config prints, is the same on every platform.
+*.nespad -text

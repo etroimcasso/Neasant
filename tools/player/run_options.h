@@ -12,12 +12,12 @@
 //     return refusal->code;
 //   }
 //
-// The arguments are read in order and the first that settles the parse wins: `--help`
-// or `-h` answers the request as soon as it is read, and an argument that does not read
-// answers the refusal as soon as it is reached, whatever follows either. After the last
-// argument a command line without an image is refused. A refusal's text is the whole of
-// what the tool prints for it, ending in a newline: the option list, then the program's
-// name and what was wrong, last; its code is 2.
+// The arguments are read in order and the first that settles the parse wins: `--help`,
+// `-h` or `--default-config` answers the request as soon as it is read, and an argument
+// that does not read answers the refusal as soon as it is reached, whatever follows
+// either. After the last argument a command line without an image is refused. A
+// refusal's text is the whole of what the tool prints for it, ending in a newline: the
+// option list, then the program's name and what was wrong, last; its code is 2.
 
 #include <cstdint>
 #include <span>
@@ -33,6 +33,7 @@ namespace neasant::player {
 struct RunOptions {
   std::string image;          // the cartridge image, header included; never empty once parsed
   std::string palettePath;    // --palette: a .pal file for the decoder; empty takes the built-in table
+  std::string configPath;     // --config: the pad configuration; empty takes the built-in one
   Vsync vsync = Vsync::Auto;  // --vsync: held to the display, the console's own, or decided by the display
   std::uint64_t seconds = 0;  // --seconds of the console's clock; 0 runs until the window closes
   unsigned scale = 3u;        // --scale: the window, in multiples of the picture; never 0
@@ -54,8 +55,8 @@ struct Refusal {
   int code = 2;
 };
 
-// The request that prints and exits: the help.
-enum class Request : std::uint8_t { PrintHelp };
+// The requests that print and exit: the help, and the built-in pad configuration.
+enum class Request : std::uint8_t { PrintHelp, PrintDefaultConfig };
 
 // Reads `arguments`, the command line after the program's name; `program` is the name
 // the usage, the help and the refusals print.

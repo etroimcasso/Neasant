@@ -17,10 +17,12 @@ include(GoogleTest)
 
 # Every test executable is built the same way: linked against the library and
 # gtest_main, compiled under the library's warning flags, and registered test by
-# test when the suite runs.
+# test when the suite runs. A library of the tools' that calls into the core is
+# named after LINK, so it is linked ahead of the core and the core is named once.
 function(neasant_add_test target)
-  add_executable(${target} ${ARGN})
-  target_link_libraries(${target} PRIVATE neasant::neasant GTest::gtest_main)
+  cmake_parse_arguments(ARG "" "" "LINK" ${ARGN})
+  add_executable(${target} ${ARG_UNPARSED_ARGUMENTS})
+  target_link_libraries(${target} PRIVATE ${ARG_LINK} neasant::neasant GTest::gtest_main)
   target_compile_options(${target} PRIVATE ${NEASANT_WARNING_FLAGS})
   if(MSVC)
     # The tests read their environment through std::getenv, which MSVC's runtime marks
@@ -320,3 +322,15 @@ target_compile_definitions(picture_test PRIVATE
 # window or a device, so every case runs on a runner with no display.
 neasant_add_test(player_display_test tools/player_display_test.cpp)
 target_link_libraries(player_display_test PRIVATE neasant_player)
+
+# The player's pads: the vocabulary a press on a modern pad is named by, the shipped
+# configuration as the file and as the text built in, a configuration read from text and
+# each refusal by line, the plain sections filled from the default and a family's section
+# laid over them, the keyboard's keys resolved, the reset chord on a Mac's keyboard and on
+# another, a chord pressed by exactly its modifiers, a pad's positions and sticks mapped
+# onto the eight buttons, a key held with a modifier, the keyboard and a pad sharing a
+# port, and the ports filled as pads come and go. Nothing here opens a device, so every
+# case runs on a runner with no display.
+neasant_add_test(player_pads_test tools/player_pads_test.cpp LINK neasant_player)
+target_compile_definitions(player_pads_test PRIVATE
+  NEASANT_DEFAULT_NESPAD="${PROJECT_SOURCE_DIR}/tools/player/default.nespad")

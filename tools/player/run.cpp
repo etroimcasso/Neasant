@@ -11,9 +11,13 @@
 #include "SDL3/SDL_error.h"
 #include "SDL3/SDL_events.h"
 #include "SDL3/SDL_hints.h"
+#include "SDL3/SDL_keyboard.h"
+#include "SDL3/SDL_keycode.h"
 #include "SDL3/SDL_pixels.h"
+#include "SDL3/SDL_scancode.h"
 #include "SDL3/SDL_surface.h"
 #include "SDL3/SDL_timer.h"
+#include "player/default_nespad.h"
 
 namespace neasant::player {
 namespace {
@@ -31,13 +35,122 @@ namespace {
   return Refusal{.text = std::move(text) + "\n", .code = 1};
 }
 
+// The family SDL reports a pad as, which names the configuration's `[gamepad <family>]`
+// section for it (SDL_gamepad.h, SDL_GamepadType).
+[[nodiscard]] PadFamily familyOf(SDL_GamepadType type) {
+  switch (type) {
+    case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO:
+    case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_LEFT:
+    case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_RIGHT:
+    case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_PAIR:
+      return PadFamily::Nintendo;
+    case SDL_GAMEPAD_TYPE_PS3:
+    case SDL_GAMEPAD_TYPE_PS4:
+    case SDL_GAMEPAD_TYPE_PS5:
+      return PadFamily::Sony;
+    case SDL_GAMEPAD_TYPE_XBOX360:
+    case SDL_GAMEPAD_TYPE_XBOXONE:
+      return PadFamily::Xbox;
+    case SDL_GAMEPAD_TYPE_GAMECUBE:
+      return PadFamily::GameCube;
+    case SDL_GAMEPAD_TYPE_STANDARD:
+      return PadFamily::Standard;
+    default:
+      return PadFamily::Unknown;
+  }
+}
+
+// The letters this pad prints at its four face positions (SDL_gamepad.h,
+// SDL_GetGamepadButtonLabel). A pad that prints something else there, a cross or a
+// circle, prints none of these, which is an ordinary answer: it is read by its
+// positions instead.
+[[nodiscard]] FaceLabels labelsOf(SDL_Gamepad* pad) {
+  const auto letter = [pad](SDL_GamepadButton at) {
+    switch (SDL_GetGamepadButtonLabel(pad, at)) {
+      case SDL_GAMEPAD_BUTTON_LABEL_A: return FaceLabel::A;
+      case SDL_GAMEPAD_BUTTON_LABEL_B: return FaceLabel::B;
+      case SDL_GAMEPAD_BUTTON_LABEL_X: return FaceLabel::X;
+      case SDL_GAMEPAD_BUTTON_LABEL_Y: return FaceLabel::Y;
+      default: return FaceLabel::None;
+    }
+  };
+  return FaceLabels{{letter(SDL_GAMEPAD_BUTTON_SOUTH), letter(SDL_GAMEPAD_BUTTON_EAST),
+                     letter(SDL_GAMEPAD_BUTTON_WEST), letter(SDL_GAMEPAD_BUTTON_NORTH)}};
+}
+
+// One pad's state now, every position and axis the vocabulary names read from the
+// device (SDL_gamepad.h, SDL_GetGamepadButton and SDL_GetGamepadAxis). A stick's axis
+// runs -32 768 to 32 767 and a trigger's 0 to 32 767, scaled to the -1 to 1 and 0 to 1
+// the mapping reads.
+[[nodiscard]] PadInput readPad(SDL_Gamepad* pad) {
+  constexpr std::pair<PadButton, SDL_GamepadButton> kButtons[] = {
+      {PadButton::South, SDL_GAMEPAD_BUTTON_SOUTH},
+      {PadButton::East, SDL_GAMEPAD_BUTTON_EAST},
+      {PadButton::West, SDL_GAMEPAD_BUTTON_WEST},
+      {PadButton::North, SDL_GAMEPAD_BUTTON_NORTH},
+      {PadButton::DpadUp, SDL_GAMEPAD_BUTTON_DPAD_UP},
+      {PadButton::DpadDown, SDL_GAMEPAD_BUTTON_DPAD_DOWN},
+      {PadButton::DpadLeft, SDL_GAMEPAD_BUTTON_DPAD_LEFT},
+      {PadButton::DpadRight, SDL_GAMEPAD_BUTTON_DPAD_RIGHT},
+      {PadButton::LeftShoulder, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER},
+      {PadButton::RightShoulder, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER},
+      {PadButton::Start, SDL_GAMEPAD_BUTTON_START},
+      {PadButton::Back, SDL_GAMEPAD_BUTTON_BACK},
+      {PadButton::Guide, SDL_GAMEPAD_BUTTON_GUIDE},
+      {PadButton::LeftStickClick, SDL_GAMEPAD_BUTTON_LEFT_STICK},
+      {PadButton::RightStickClick, SDL_GAMEPAD_BUTTON_RIGHT_STICK},
+  };
+  constexpr std::pair<PadAxis, SDL_GamepadAxis> kAxes[] = {
+      {PadAxis::LeftX, SDL_GAMEPAD_AXIS_LEFTX},
+      {PadAxis::LeftY, SDL_GAMEPAD_AXIS_LEFTY},
+      {PadAxis::RightX, SDL_GAMEPAD_AXIS_RIGHTX},
+      {PadAxis::RightY, SDL_GAMEPAD_AXIS_RIGHTY},
+      {PadAxis::LeftTrigger, SDL_GAMEPAD_AXIS_LEFT_TRIGGER},
+      {PadAxis::RightTrigger, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER},
+  };
+
+  PadInput input;
+  for (const auto& [ours, theirs] : kButtons) input.press(ours, SDL_GetGamepadButton(pad, theirs));
+  for (const auto& [ours, theirs] : kAxes) {
+    input.move(ours, static_cast<float>(SDL_GetGamepadAxis(pad, theirs)) / 32767.0f);
+  }
+  return input;
+}
+
+// A key's name as the keyboard's own scancode, by SDL's names for keys (SDL_keyboard.h,
+// SDL_GetScancodeFromName, read in any case); nothing for a name SDL does not know.
+[[nodiscard]] std::optional<KeyId> keyIdFor(std::string_view name) {
+  const SDL_Scancode code = SDL_GetScancodeFromName(std::string(name).c_str());
+  if (code == SDL_SCANCODE_UNKNOWN) return std::nullopt;
+  return static_cast<KeyId>(code);
+}
+
+// The modifiers held with a key, as a chord names them: the GUI key is `cmd`, Command on
+// a Mac and the Windows or Super key elsewhere; left and right are one; the locks are no
+// part of a chord (SDL_keycode.h, SDL_Keymod).
+[[nodiscard]] std::uint8_t modifiersOf(SDL_Keymod held) {
+  unsigned modifiers = 0;
+  if ((held & SDL_KMOD_GUI) != 0) modifiers |= kModifierCmd;
+  if ((held & SDL_KMOD_CTRL) != 0) modifiers |= kModifierCtrl;
+  if ((held & SDL_KMOD_ALT) != 0) modifiers |= kModifierAlt;
+  if ((held & SDL_KMOD_SHIFT) != 0) modifiers |= kModifierShift;
+  return static_cast<std::uint8_t>(modifiers);
+}
+
+// The keyboard's eight modifier keys, which hold no button while one of them the
+// mapping gives to no button is down (padFromKeyboard, pads.h; SDL_scancode.h).
+constexpr KeyId kModifierKeys[] = {SDL_SCANCODE_LCTRL, SDL_SCANCODE_RCTRL, SDL_SCANCODE_LSHIFT,
+                                   SDL_SCANCODE_RSHIFT, SDL_SCANCODE_LALT, SDL_SCANCODE_RALT,
+                                   SDL_SCANCODE_LGUI, SDL_SCANCODE_RGUI};
+
 }  // namespace
 
 Run::Run(RunOptions options) : options_(std::move(options)) {}
 
-// The texture before the renderer that made it, the renderer before the window it draws
-// into; SDL_Quit is the host's, after this.
+// The gamepads first, then the texture before the renderer that made it, the renderer
+// before the window it draws into; SDL_Quit is the host's, after this.
 Run::~Run() {
+  for (const Pad& pad : pads_) SDL_CloseGamepad(pad.handle);
   if (texture_ != nullptr) SDL_DestroyTexture(texture_);
   if (renderer_ != nullptr) SDL_DestroyRenderer(renderer_);
   if (window_ != nullptr) SDL_DestroyWindow(window_);
@@ -49,6 +162,34 @@ void Run::say(const std::string& line) const {
 
 std::optional<Refusal> Run::prepare() {
   if (machine_) return std::nullopt;
+  // The pad configuration: the built-in one, or --config's filled from it, read before
+  // anything opens so one that does not read refuses the run here. Its key names are
+  // resolved against SDL's names for keys, which need no subsystem.
+  std::string error;
+  const std::optional<PadConfig> shipped = parsePadConfig(kDefaultPadConfig, error);
+  if (!shipped) return refusal("the built-in configuration does not read: " + error);
+  const std::string mapping =
+      options_.configPath.empty() ? std::string("the built-in configuration") : options_.configPath;
+  if (options_.configPath.empty()) {
+    config_ = *shipped;
+  } else {
+    const std::optional<std::vector<std::uint8_t>> text = readFile(options_.configPath);
+    if (!text) return refusal("cannot open " + options_.configPath);
+    const std::optional<PadConfig> theirs =
+        parsePadConfig(std::string(text->begin(), text->end()), error);
+    if (!theirs) return refusal(options_.configPath + ": " + error);
+    config_ = *theirs;
+    fillFrom(config_, *shipped);
+  }
+  const std::optional<KeyboardMap> keys = resolveKeyboard(config_, keyIdFor, error);
+  if (!keys) return refusal(mapping + ": " + error);
+  const std::optional<HotkeyMap> hotkeys = resolveHotkeys(config_, *keys, thisKeyboard(), keyIdFor, error);
+  if (!hotkeys) return refusal(mapping + ": " + error);
+  keyboard_ = *keys;
+  hotkeys_ = *hotkeys;
+  keysDown_.reserve(SDL_SCANCODE_COUNT);
+  say("input: " + mapping + "\n");
+
   const std::optional<std::vector<std::uint8_t>> image = readFile(options_.image);
   if (!image) return refusal("cannot open " + options_.image);
   rom_ = *image;
@@ -77,7 +218,7 @@ std::optional<Refusal> Run::prepare() {
   return std::nullopt;
 }
 
-SDL_InitFlags Run::subsystems() const noexcept { return SDL_INIT_VIDEO; }
+SDL_InitFlags Run::subsystems() const noexcept { return SDL_INIT_VIDEO | SDL_INIT_GAMEPAD; }
 
 std::optional<Refusal> Run::open() {
   if (auto refused = prepare()) return refused;
@@ -131,11 +272,23 @@ std::optional<Refusal> Run::open() {
   firstFrameEnd_ = now;
   titleAt_ = now;
   machine_->setFrameObserver(this);
+  // The pads plugged in when SDL started arrive as the events it queued then
+  // (SDL_events.h, SDL_GamepadDeviceEvent), so both ports are set before the first
+  // instruction runs and a program that looks for a controller at power-on finds one.
+  pump();
+  setPads();
   return std::nullopt;
 }
 
 bool Run::step() {
   if (closed_ || (bound_ != 0u && machine_->state().master >= bound_)) return false;
+  // The reset button is pressed between two runs of the machine, where a cycle is whole
+  // (Nes::reset, nes.h); the chord was seen inside the last report. The master counter
+  // runs on through a reset, so --seconds counts straight across it.
+  if (resetAsked_) {
+    resetAsked_ = false;
+    machine_->reset();
+  }
   machine_->run(chunk_);
   return true;
 }
@@ -175,9 +328,11 @@ void Run::frame(const VideoFrame& picture) {
     anchor_ = before;
     anchorFrames_ = frames_;
   }
-  // The events are taken after the wait: a request to close made during it ends the run
-  // before another step.
+  // The events are taken after the wait, so a request to close made during it ends the
+  // run before another step, and the pads are read as the frame begins: what the ports
+  // hold is what a person held after this frame's wait and ahead of the program's read.
   pump();
+  setPads();
   const std::uint64_t now = SDL_GetTicksNS();
   lastFrame_ = now;
   if (frames_ == 1u) firstFrameEnd_ = now;
@@ -211,8 +366,91 @@ FrameRate Run::displayRate() const {
 void Run::pump() {
   SDL_Event event;
   while (SDL_PollEvent(&event)) {
-    if (event.type == SDL_EVENT_QUIT || event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED) closed_ = true;
+    if (event.type == SDL_EVENT_QUIT || event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED) {
+      closed_ = true;
+    } else if (event.type == SDL_EVENT_GAMEPAD_ADDED) {
+      padArrived(event.gdevice.which);
+    } else if (event.type == SDL_EVENT_GAMEPAD_REMOVED) {
+      padLeft(event.gdevice.which);
+    } else if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat) {
+      // A chord is pressed once, as its key goes down; holding it does not press it again
+      // (SDL_events.h, SDL_KeyboardEvent).
+      if (pressed(hotkeys_.reset, static_cast<KeyId>(event.key.scancode), modifiersOf(event.key.mod))) {
+        resetAsked_ = true;
+      }
+    }
   }
+}
+
+void Run::padArrived(SDL_JoystickID id) {
+  for (const Pad& pad : pads_) {
+    if (pad.id == id) return;
+  }
+  SDL_Gamepad* handle = SDL_OpenGamepad(id);
+  if (handle == nullptr) {
+    std::cerr << "a pad could not be opened: " << SDL_GetError() << "\n";
+    return;
+  }
+  const PadFamily family = familyOf(SDL_GetGamepadType(handle));
+  const GamepadMap map = resolve(config_, family, labelsOf(handle));
+  const std::optional<JoypadPort> port = ports_.plug(static_cast<int>(id), map.port);
+  // The pad as the run names it: its family, then the system's own name for it where the
+  // system has one (SDL_gamepad.h, SDL_GetGamepadName).
+  const char* name = SDL_GetGamepadName(handle);
+  const std::string described = std::string(padFamilyName(family)) + " pad" +
+                                (name != nullptr ? std::string(" (") + name + ")" : std::string());
+  if (!port) {
+    say("no free port: " + described + "; it is left idle\n");
+    SDL_CloseGamepad(handle);
+    return;
+  }
+  say(std::string(*port == JoypadPort::One ? "port 1: " : "port 2: ") + described + "\n");
+  if (map.unprintedLabel) {
+    say("  its configuration names a letter this pad does not print; nothing is held by it\n");
+  }
+  pads_.push_back(Pad{.id = id, .handle = handle, .map = map, .port = *port, .described = described});
+}
+
+void Run::padLeft(SDL_JoystickID id) {
+  for (std::size_t i = 0; i < pads_.size(); ++i) {
+    if (pads_[i].id != id) continue;
+    say(std::string(pads_[i].port == JoypadPort::One ? "port 1: " : "port 2: ") + pads_[i].described +
+        " pulled out\n");
+    SDL_CloseGamepad(pads_[i].handle);
+    pads_.erase(pads_.begin() + static_cast<std::ptrdiff_t>(i));
+    break;
+  }
+  ports_.unplug(static_cast<int>(id));
+}
+
+std::optional<Joypad> Run::portHeld(JoypadPort which) {
+  std::optional<Joypad> held;
+  if (keyboard_.port == which) held = keysDown();
+  for (const Pad& pad : pads_) {
+    if (pad.port != which) continue;
+    const Joypad from = padFromGamepad(readPad(pad.handle), pad.map);
+    held = held ? either(*held, from) : from;
+  }
+  return held;
+}
+
+Joypad Run::keysDown() {
+  // The keys down as SDL last heard them (SDL_keyboard.h, SDL_GetKeyboardState), by
+  // scancode, which is how the mapping's keys were resolved.
+  int count = 0;
+  const bool* state = SDL_GetKeyboardState(&count);
+  keysDown_.clear();
+  for (int code = 0; code < count; ++code) {
+    if (state[code]) keysDown_.push_back(code);
+  }
+  return padFromKeyboard(keysDown_, keyboard_, kModifierKeys);
+}
+
+// A port with neither the keyboard nor a pad is left empty, which a program reads as an
+// empty socket rather than as a controller holding nothing (Nes::setJoypad, nes.h).
+void Run::setPads() {
+  machine_->setJoypad(JoypadPort::One, portHeld(JoypadPort::One));
+  machine_->setJoypad(JoypadPort::Two, portHeld(JoypadPort::Two));
 }
 
 std::uint64_t Run::owedAt(std::uint64_t frames) const noexcept {
