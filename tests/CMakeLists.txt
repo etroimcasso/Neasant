@@ -311,3 +311,12 @@ target_link_libraries(picture_test PRIVATE neasant_picture neasant::palette)
 target_include_directories(picture_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/nes)
 target_compile_definitions(picture_test PRIVATE
   NEASANT_PALETTES_DIR="${PROJECT_SOURCE_DIR}/palettes")
+
+# The player's device-free layer: which rate a run is held to at and past one part in a
+# hundred of the console's, the frames' deadlines against the machine's own, the sample
+# rate a held run tells its device, the pacing under each --vsync choice, the window's
+# size, a rate as text and a run's length in master cycles; and the command line, every
+# option read, the help, and each refusal by its text and exit code. Nothing here opens a
+# window or a device, so every case runs on a runner with no display.
+neasant_add_test(player_display_test tools/player_display_test.cpp)
+target_link_libraries(player_display_test PRIVATE neasant_player)

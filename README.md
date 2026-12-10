@@ -48,7 +48,7 @@ gains a row's link and description as each component lands.
 | [APU](docs/apu.md) | **complete** — the frame counter with its interrupt on the CPU's IRQ line, the length counters, the status register, the pulse, triangle and noise channels, the DMC with its sample fetch through the DMA unit, the mixer, the console's output filters and the samples a host drains at the rate it names; blargg's APU, DMC and mixer test programs pass; [where the documents disagree](docs/apu-behavior.md) |
 | [Mappers](docs/nes-cartridge.md) | **in progress** — the cartridge as a value, the pin-level board boundary, NROM and UxROM |
 | Peripherals | **not started** |
-| Player | **not started** |
+| Player | **in progress** — a cartridge in a window at an integer scale, the picture through the palette decoder, the run held to the display or paced to the console |
 | PAL and Dendy variants | **not started** |
 
 ## Getting started
