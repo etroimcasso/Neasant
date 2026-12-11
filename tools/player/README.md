@@ -1,0 +1,296 @@
+# The player
+
+`nes_player` runs a cartridge on the [NES machine](../../docs/nes-machine.md) in a window, from
+power-on, with its sound and your controller. The picture is decoded through the
+[palette decoder](../../docs/palette-decoder.md) and shown at a whole multiple of its size, and
+the run is held to the display it is shown on or paced to the console's own rate.
+
+```
+nes_player <image> [--scale N] [--palette <file>] [--config <file>] [--vsync on|off|auto]
+           [--seconds N] [--mute] [--quiet]
+nes_player --default-config
+nes_player --user-files
+nes_player --help
+```
+
+The image is a `.nes` file, header included ([the cartridge](../../docs/nes-cartridge.md)). The
+run ends when the window is closed, or when `--seconds` of the console's clock have been spent:
+game time, counted in the machine's master cycles, whatever the wall clock says.
+
+## Contents
+
+- [The rate it runs at](#the-rate-it-runs-at)
+- [Playing it](#playing-it)
+- [The sound](#the-sound)
+- [Keeping a save](#keeping-a-save)
+- [The window](#the-window)
+- [What it says](#what-it-says)
+- [What it is built on](#what-it-is-built-on)
+- [Building it](#building-it)
+- [See also](#see-also)
+
+## The rate it runs at
+
+The console draws 60.0988 frames a second on NTSC and a television takes them at that rate. A
+fixed-refresh display refreshes on a schedule of its own, 60.000 times a second on a common
+panel, so a run paced to the console alone puts a frame on the wrong side of a refresh about
+once every ten seconds, shown twice or torn, for as long as it runs.
+
+So a run is held to the display wherever the display refreshes within one part in a hundred of
+the console's rate: the present waits for the refresh and each refresh carries one new frame.
+Once the window is open the run says which of the two rates it took:
+
+```
+held to the display at 60.000 Hz
+the console's own 60.099 Hz
+```
+
+**A held run is a sixth of a per cent slow by the wall clock and exact in every other sense.**
+Every cycle is emulated as it is in an unheld run; what changes is the rate the frames are
+asked for, and the rate the sound is told it arrives at ([The sound](#the-sound)). A display at
+another rate entirely, 50 Hz or 144 Hz, is outside the band, and the run keeps the console's own
+rate there, each frame waited for against the console's clock.
+
+`--vsync` names the arrangement outright: `on` holds the run to whatever rate the display
+reports, `off` keeps the console's rate with the present handed straight back, and `auto`, the
+default, decides by the band above. On macOS the present waits for the display's next refresh
+with vsync off as with it on, so a run on the console's own rate on a 60 Hz display lands on
+that display's refreshes all the same.
+
+A run that falls more than two frame intervals behind, the process put aside by the system,
+does not chase the time it lost: the frames after it are owed from where the run stands, so
+the game never plays seconds of itself at the wrong speed to catch up.
+
+## Playing it
+
+The keyboard and every gamepad plugged in drive the console's two controller ports. A pad is
+taken as it arrives, given the lowest port free, and named on the way in with its port, its
+family and the name the system gives it:
+
+```
+port 1: nintendo pad (Pro Controller)
+```
+
+Pulling one out empties its port, and the next pad plugged in takes the port that came free. A
+third pad is said and left idle. The keyboard is on port 1 unless the mapping puts it on 2,
+and the keyboard and a pad on one port add together, so a hand on each is one player. A port that neither drives is empty, which
+a program tells apart from a controller with nothing pressed
+([the controller ports](../../docs/nes-machine.md#the-controller-ports)).
+
+A pad is read by **where its buttons sit** rather than by the letters printed on them, so every
+pad plays the same way round: the button at the south position is A and the one to its west is
+B, so B is on the left and A on the right, as on the console's own pad. Start is the pad's
+start button, Select its back button, and the d-pad and the left stick both steer. The
+keyboard keeps the same order: `Z` is B, `X` is A, `Return` is Start, `Backspace` is Select,
+and the arrows are the d-pad.
+
+A key held with a modifier is another key: while Control, Shift, Alt (Option) or Command, left
+or right, is down and the mapping gives it to no button, the keyboard holds no button, so
+`Alt+Return` does not press Start ([pad-config.md](../../docs/pad-config.md#2-the-keyboard)).
+
+Command and `R` on a Mac, Control and `R` everywhere else, is the console's reset button. The
+program starts again from its reset vector with work RAM and the cartridge's save as they were,
+as it does on the console ([the reset line](../../docs/nes-machine.md#the-reset-line)). One
+press is one reset; holding the chord down does not repeat it.
+
+`--config <file>` hands the player a mapping of your own, and `--default-config` prints the one
+it ships with, comments and all, so there is something to copy:
+
+```
+nes_player --default-config > mine.nespad
+nes_player game.nes --config mine.nespad
+```
+
+With no `--config`, a mapping kept at `config/input/default.nespad` where your files go is the
+one the run takes, and the built-in one where there is none; the first line the run says names
+the one it took. The whole form is [pad-config.md](../../docs/pad-config.md), and where your
+files go is [user-files.md](../../docs/user-files.md).
+
+## The sound
+
+The sound goes to the default playback device as the machine makes it: one 16-bit channel, the
+console's one output through its own output filters ([the APU](../../docs/apu.md)), at the
+machine's 48 000 samples a second. A run held to a slower display makes its samples that much
+slower, so the device is told the stream arrives a shade under the machine's rate, 47 921 a
+second on a 60.000 Hz display, and the sound stays with the picture rather than running dry
+every few minutes.
+
+The frames the machine makes are drained after each quarter of a frame and queued on the
+device. The queue is held to a quarter of a second: where the sound queued already stands past
+that, the quarter frame just made is left out, which brings the queue back and keeps the sound
+from falling behind the picture.
+
+`--mute` opens no device: the machine runs and its frames are drained and dropped. A device
+that will not open is said once, `no sound: <reason>`, and the run goes on silent.
+
+## Keeping a save
+
+A cartridge whose header declares a battery keeps what it writes, in `saves/<cartridge>.sav`
+where your files go: the image's own file name with `.sav` for its extension, wherever the
+image was opened from. It is read into the machine before the cartridge's first instruction and
+written each time the machine reports the save changed, which it does at the end of a frame
+that changed it; closing the window writes whatever the last moments left. A file whose size is
+not the size the cartridge declares is left exactly as it is, and that run keeps nothing. A
+disk that refuses a write is said once and the game goes on. The whole of it is
+[user-files.md](../../docs/user-files.md#a-cartridges-save).
+
+## The window
+
+The window is the picture's 256 by 240 dots times `--scale`, 3 by default, so 768 by 720:
+every one of the picture's 240 lines, each dot a square block of `--scale` pixels with nothing
+filtered across dots. `--scale 0` reads as 1. The picture is decoded through the built-in NTSC
+table, or through the `.pal` file `--palette` names: 192 bytes, the 64 entries under no
+emphasis, or 1536 bytes, the 64 entries under each of the eight emphasis masks in turn
+([palette-decoder.md](../../docs/palette-decoder.md)).
+
+The window's title is the image's name, and every thirtieth frame the rate the run holds over
+the frames since it was last shown:
+
+```
+game — 60.000 fps
+```
+
+The window asks to be raised when it opens. A window opened from a terminal does not take the
+keyboard on every platform; if the keys go to the terminal, click the window once.
+
+The run is one thread, the window's. While the system holds that thread, a menu held open or
+the title bar dragged on macOS, the game stands still until it is let go. While the system
+holds the window's presents back, with the window in the background or while Mission Control
+moves the windows, the run falls behind the console's rate and the sound breaks up.
+
+## What it says
+
+Each status line goes to standard error, and `--quiet` holds them back:
+
+| Line | When |
+|---|---|
+| `input: <mapping>` | the mapping the run took: `--config`'s file, the one kept where your files go, or `the built-in configuration` |
+| `no user files: <reason>; this run keeps no save` | the platform did not say where your files go |
+| `save: saves/<cartridge>.sav` | a kept save was read into the machine |
+| `save: saves/<cartridge>.sav, new` | the cartridge keeps a save and there is none yet |
+| `held to the display at <rate> Hz` or `the console's own <rate> Hz` | the rate the run took |
+| `no sound: <reason>` | the playback device would not open |
+| `port 1: <family> pad (<name>)` | a pad arrived and took a port; `pulled out` after it when it leaves |
+| `no free port: <family> pad (<name>); it is left idle` | a pad arrived with both ports taken |
+| `save: kept in saves/<cartridge>.sav` | the window closed and the run wrote the save |
+| `<n> frames at <rate> fps` | the window closed: the frames shown and the mean rate after the first |
+
+A few lines are said whatever `--quiet` asks, because each is about something of yours or
+something lost: a save file of the wrong size left alone, a save the disk refused, a pad that
+would not open, a picture or a sound that could not be handed to SDL (said once, the run going
+on), the picture that will not wait for a refresh, and a Debug build ([Building it](#building-it)).
+
+The command exits 0 when the run ends. It exits 1, saying which on standard error, when the
+image, the palette file or the configuration cannot be opened or read, the configuration names
+a line it cannot read or a key the keyboard does not have, the machine refuses the image (a
+board it does not build), the decoder refuses the palette file's length, or SDL cannot start or
+open the window. It exits 2, with the option list and what was wrong, on arguments it cannot
+read: an option it does not have, one given twice, a value missing or out of range, a second
+image or none. `--help`, or `-h`, prints every option with what it means and exits 0; `--`
+ends the options, so an image whose name begins with `-` follows it. `--user-files` prints the
+directory your files go in and exits 0, or 1 where the platform does not say.
+
+## What it is built on
+
+The player is two layers. `neasant_player` is a library with no device in it: the display
+arithmetic in `display.h` (which rate a run is held to, when each frame is owed, the rate to
+tell the sound device, the window's size), the command line, the pad mapping, the store your
+files are kept in and the save, and the sound's figures. It opens nothing, reads no event and
+includes nothing of SDL, so the suite checks all of it on a machine with no display. `nes_player`
+is the device layer over it, `run.cpp` and the `main`: the one target that links SDL.
+
+The run is the machine's frame observer, and the whole of it rests on the public headers. The
+machine is built from one config value at power-on and run a quarter of a frame at a time. Each
+picture arrives in the frame observer's report as its vertical blank begins; the report decodes
+it, uploads and presents it, waits for the frame's deadline, and then reads the keyboard and the
+pads and sets both ports, so what a frame's program reads is what was held as that frame
+began. After each run of the machine its frames are drained into a buffer the run allocated
+once and queued on the device.
+
+```cpp
+#include "neasant/nes/clock.h"
+#include "neasant/nes/nes.h"
+#include "neasant/nes/video_frame.h"
+#include "neasant/palette/palette.h"
+
+// The run's frame report: the picture decoded for the window, then the pads set, so a
+// frame's program reads what was held as the frame began.
+struct Window final : neasant::FrameObserver {
+  explicit Window(neasant::Nes& nes) : machine(nes) {}
+  neasant::Nes& machine;
+  neasant::Palette palette{};  // the built-in NTSC table, or a .pal file's
+  std::vector<std::uint8_t> pixels =
+      std::vector<std::uint8_t>(neasant::kPictureDots * neasant::kPixelBytes);
+  neasant::Joypad held;  // what the keyboard and the pads hold
+  std::uint64_t pictures = 0;
+  void frame(const neasant::VideoFrame& picture) override {
+    palette.decode(picture.dots, pixels);  // then uploaded, presented and waited for
+    machine.setJoypad(neasant::JoypadPort::One, held);
+    ++pictures;
+  }
+};
+```
+
+With `image` holding the file's bytes:
+
+```cpp
+neasant::Nes machine{neasant::NesConfig{.rom = image}};
+Window window{machine};
+machine.setFrameObserver(&window);
+const neasant::ConsoleClock clock = neasant::consoleClock(machine.region());
+std::vector<std::int16_t> samples(201);  // the most a quarter of a frame yields, and one more
+while (window.pictures < 60) {
+  machine.run(clock.masterCyclesPerFrame / 4);
+  const std::size_t count = machine.takeFrames(samples);
+  // the first `count` samples go on to the playback device
+}
+// window.pictures == 60: a second of the console's pictures, each decoded
+```
+
+A cartridge with a battery adds the save. Before the first instruction a kept save goes into a
+copy of `machine.state()`'s `prgRam` and in through `machine.restore()`, and the store's
+`CartridgeSave` is set as the save observer after that restore
+([the save observer](../../docs/nes-machine.md#the-save-observer)). A press of the reset chord
+calls `machine.reset()` between two runs of the machine, where every cycle is whole.
+
+## Building it
+
+The player builds on SDL3, pinned as a submodule at `third_party/sdl` and built from source,
+statically, with the subsystems a window, a gamepad and a playback device do not need switched
+off; the library and the palette decoder never link it. Clone with the submodule, or fetch it
+into a clone you have:
+
+```
+git clone --recurse-submodules <repository>
+git submodule update --init third_party/sdl
+```
+
+The player builds when `NEASANT_BUILD_PLAYER` and `NEASANT_BUILD_TOOLS` are both on, the default
+for a top-level build. A configure with the player on and `third_party/sdl` empty stops and
+names the command that fetches it; `-DNEASANT_BUILD_PLAYER=OFF` builds everything else without
+it. A parent build that already defines `SDL3::SDL3` supplies SDL itself.
+
+**Run a Release build.** A Debug build of the machine is several times slower, so its rate in
+the window's title reads as a slow emulator when it is only the build; a Debug player says so
+before anything else. A build is Release by default, and these commands build the player as
+Release on every platform:
+
+```
+cmake -B build
+cmake --build build --config Release --target nes_player
+```
+
+The player is then `build/tools/player/nes_player`, or `build\tools\player\Release\nes_player.exe`
+on Windows, where `--config Release` is the flag that matters: a Visual Studio build is Debug
+without it.
+
+## See also
+
+- [docs/pad-config.md](../../docs/pad-config.md): the controller mapping, its form and its
+  refusals.
+- [docs/user-files.md](../../docs/user-files.md): where your files and saves are kept.
+- [docs/nes-machine.md](../../docs/nes-machine.md): the machine, its controller ports and its
+  observers.
+- [docs/palette-decoder.md](../../docs/palette-decoder.md): the palette decoder and the `.pal`
+  layout.
+- [tools/README.md](../README.md): every tool and how they build.

@@ -35,9 +35,10 @@ embeddable. Pronounced "NESn't," like Peasant with an N.
 The CPU, the machine around it, the PPU, the APU and the cartridge are built and documented, and
 NROM and UxROM are the boards. The palette decoder, a second library beside the core, turns the
 picture's dots into colour with a table decoded from the chip's measured output or a `.pal` table
-of the host's own. Two command-line tools, `nes_render` and `nes_picture`, write a cartridge's
-sound as a WAV file and one of its pictures as a BMP file ([tools](tools/README.md)). This table
-gains a row's link and description as each component lands.
+of the host's own. `nes_player` runs a cartridge in a window with its sound and your controller,
+and two command-line tools, `nes_render` and `nes_picture`, write a cartridge's sound as a WAV
+file and one of its pictures as a BMP file ([tools](tools/README.md)). This table gains a row's
+link and description as each component lands.
 
 | Component | Status |
 |---|---|
@@ -48,7 +49,7 @@ gains a row's link and description as each component lands.
 | [APU](docs/apu.md) | **complete** — the frame counter with its interrupt on the CPU's IRQ line, the length counters, the status register, the pulse, triangle and noise channels, the DMC with its sample fetch through the DMA unit, the mixer, the console's output filters and the samples a host drains at the rate it names; blargg's APU, DMC and mixer test programs pass; [where the documents disagree](docs/apu-behavior.md) |
 | [Mappers](docs/nes-cartridge.md) | **in progress** — the cartridge as a value, the pin-level board boundary, NROM and UxROM |
 | Peripherals | **not started** |
-| Player | **in progress** — a cartridge in a window at an integer scale, the picture through the palette decoder, the run held to the display or paced to the console |
+| [Player](tools/player/README.md) | **complete** — a cartridge in a window at an integer scale, the picture through the palette decoder, the run held to the display or paced to the console, the sound on the default playback device, the keyboard and gamepads on the two ports through a [controller mapping](docs/pad-config.md) with the reset chord, and a cartridge's battery save kept [where your files go](docs/user-files.md) |
 | PAL and Dendy variants | **not started** |
 
 ## Getting started
@@ -63,6 +64,14 @@ cmake --build build
 ctest --test-dir build
 ```
 
+The player builds on SDL3, a submodule at `third_party/sdl`. Clone with it, or fetch it into a
+clone you have; `-DNEASANT_BUILD_PLAYER=OFF` builds everything else without it:
+
+```
+git clone --recurse-submodules <repository>
+git submodule update --init third_party/sdl
+```
+
 ### The tools
 
 The build also makes the command-line tools. `nes_render` runs a cartridge from power-on and
@@ -72,6 +81,13 @@ given frame as a BMP file, through the palette decoder:
 ```
 build/tools/render/nes_render game.nes --seconds 30 -o game.wav
 build/tools/picture/nes_picture game.nes --frames 300 -o game.bmp
+```
+
+`nes_player` runs one in a window, with its sound and your keyboard or gamepad
+([the player](tools/player/README.md)):
+
+```
+build/tools/player/nes_player game.nes
 ```
 
 [tools/README.md](tools/README.md) lists the tools and the libraries behind them.
