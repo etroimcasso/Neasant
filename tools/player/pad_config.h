@@ -98,10 +98,14 @@ struct PadConfig {
 };
 
 // Reads a configuration. Nothing, with `error` naming the line and what is wrong with
-// it, when a line does not read: an unknown section or key, a key given twice, a
-// button with no source, a phrase that names no place on a pad, a port that is not
-// `auto`, `1` or `2`, two sections pinning one port, or a key under `[hotkeys]` that is
-// not `reset`. A file that does not read refuses the run before the window opens.
+// it, when a line does not read: a line that is neither a `[section]` header nor
+// `key = value`, a header without its `]`, an unknown section or family, a section given
+// twice, a key before any section, an unknown key, a key given twice, a button with no
+// source or an empty entry, a phrase that names no place on a pad, a port that is not
+// `auto`, `1` or `2` or is `auto` under `[keyboard]`, two sections pinning one port, a
+// key under `[hotkeys]` that is not `reset`, or a chord with no key; and, naming the
+// section, a `[keyboard]` or `[gamepad]` section that leaves one of the eight buttons
+// unnamed. A file that does not read refuses the run before the window opens.
 [[nodiscard]] std::optional<PadConfig> parsePadConfig(std::string_view text, std::string& error);
 
 // Fills in whichever of the two plain sections `config` does not have from `defaults`,

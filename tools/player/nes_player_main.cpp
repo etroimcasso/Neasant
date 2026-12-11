@@ -17,7 +17,7 @@
 // run is a sixth of a per cent slow by the wall clock with every cycle still emulated
 // exactly. A display at another rate leaves the run on the console's own, each frame
 // waited for against the console's clock; --vsync names either arrangement outright.
-// Which one the run took is the first thing it says after the mapping (display.h).
+// The run says which one it took once the window is open (display.h).
 //
 // The keyboard and every gamepad plugged in drive the controller ports through a pad
 // configuration: the file --config names, else config/input/default.nespad under the
