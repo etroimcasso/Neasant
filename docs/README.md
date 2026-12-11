@@ -22,6 +22,8 @@ One row per page; each page lands with its component:
 | [palette-decoder.md](palette-decoder.md) | The palette decoder — a dot's entry and emphasis into a colour: building a palette from the built-in NTSC table or a host's 64- or 512-entry `.pal` table, decoding a picture into a host's buffer, the table's derivation from the 2C02's measured output levels, a 64-entry table's other masks derived through the signal, what the signal carries beyond the table, and the two shipped palette files |
 | [apu.md](apu.md) | The APU over a state value — the registers, the frame counter with its two sequences and its interrupt, the status register, the length counters, envelopes and sweeps, the pulse, triangle and noise channels, the DMC with its sample fetch, the mixer, the console's output filters and the decimator, power-on and reset, and the test programs it passes |
 | [apu-behavior.md](apu-behavior.md) | APU behavior and provenance — the cases where the published documentation is silent or at odds with itself, each with the documents' own words and what settles it, and what remains open |
+| [pad-config.md](pad-config.md) | The player's controller mapping, a `.nespad` file — the keyboard and the gamepad read by where a pad's buttons sit, a family's own section, the two ports, the reset chord, what a file is refused for, the library behind it, and the form's stability |
+| [user-files.md](user-files.md) | Where the player keeps your files — the directory the platform names, your controller mapping, a cartridge's battery-backed save as `saves/<cartridge>.sav`, `NEASANT_USER_FILES`, and the store in code |
 
 ## Reading these pages
 

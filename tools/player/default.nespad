@@ -1,0 +1,38 @@
+# The player's input configuration, and the one it uses when you do not hand it
+# another. Copy it, change what you want, and pass it with --config:
+#
+#     nes_player --default-config > mine.nespad
+#     nes_player <image> --config mine.nespad
+#
+# Every pad is read by WHERE ITS BUTTONS SIT rather than by the letters printed on
+# them, because the letters move between families and the positions do not. The
+# button at the south position is the machine's A and the one to its west is B, so
+# B is on the left and A on the right, as on the console's own pad. The keyboard
+# keeps the same order: Z is B and X is A.
+
+[keyboard]
+port = 1
+b = z
+a = x
+start = return
+select = backspace
+up = up
+down = down
+left = left
+right = right
+
+[gamepad]
+port = auto
+a = south
+b = west
+start = start
+select = back
+up = dpad up, left stick up
+down = dpad down, left stick down
+left = dpad left, left stick left
+right = dpad right, left stick right
+
+# The chord that works the console: `reset` is the button on the console's front.
+# `cmdorctrl` is Command on a Mac and Control everywhere else, never both.
+[hotkeys]
+reset = cmdorctrl+r

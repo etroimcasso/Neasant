@@ -17,10 +17,12 @@ include(GoogleTest)
 
 # Every test executable is built the same way: linked against the library and
 # gtest_main, compiled under the library's warning flags, and registered test by
-# test when the suite runs.
+# test when the suite runs. A library of the tools' that calls into the core is
+# named after LINK, so it is linked ahead of the core and the core is named once.
 function(neasant_add_test target)
-  add_executable(${target} ${ARGN})
-  target_link_libraries(${target} PRIVATE neasant::neasant GTest::gtest_main)
+  cmake_parse_arguments(ARG "" "" "LINK" ${ARGN})
+  add_executable(${target} ${ARG_UNPARSED_ARGUMENTS})
+  target_link_libraries(${target} PRIVATE ${ARG_LINK} neasant::neasant GTest::gtest_main)
   target_compile_options(${target} PRIVATE ${NEASANT_WARNING_FLAGS})
   if(MSVC)
     # The tests read their environment through std::getenv, which MSVC's runtime marks
@@ -311,3 +313,37 @@ target_link_libraries(picture_test PRIVATE neasant_picture neasant::palette)
 target_include_directories(picture_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/nes)
 target_compile_definitions(picture_test PRIVATE
   NEASANT_PALETTES_DIR="${PROJECT_SOURCE_DIR}/palettes")
+
+# The player's device-free layer: which rate a run is held to at and past one part in a
+# hundred of the console's, the frames' deadlines against the machine's own, the sample
+# rate a held run tells its device, the pacing under each --vsync choice, the window's
+# size, a rate as text and a run's length in master cycles; and the command line, every
+# option read, the help, and each refusal by its text and exit code. Nothing here opens a
+# window or a device, so every case runs on a runner with no display.
+neasant_add_test(player_display_test tools/player_display_test.cpp)
+target_link_libraries(player_display_test PRIVATE neasant_player)
+
+# The player's pads: the vocabulary a press on a modern pad is named by, the shipped
+# configuration as the file and as the text built in, a configuration read from text and
+# each refusal by line, the plain sections filled from the default and a family's section
+# laid over them, the keyboard's keys resolved, the reset chord on a Mac's keyboard and on
+# another, a chord pressed by exactly its modifiers, a pad's positions and sticks mapped
+# onto the eight buttons, a key held with a modifier, the keyboard and a pad sharing a
+# port, and the ports filled as pads come and go. Nothing here opens a device, so every
+# case runs on a runner with no display.
+neasant_add_test(player_pads_test tools/player_pads_test.cpp LINK neasant_player)
+target_compile_definitions(player_pads_test PRIVATE
+  NEASANT_DEFAULT_NESPAD="${PROJECT_SOURCE_DIR}/tools/player/default.nespad")
+
+# The player's files and sound: the store rooted at a directory of the case's own, a name
+# refused where it could leave the store, a write made whole through a sibling and read
+# back, the save named for the image's file name alone, the mapping taken in its order;
+# the cartridge's save through the machine on an authored battery cartridge, a kept file
+# loaded before the first instruction and not written back, a file of another size left
+# alone, the file written at the end of the frame that changed it, the same bytes not
+# written again, a disk that refuses kept and not thrown, the close's last write; and the
+# sound's figures, the most frames a step yields and the queue's bound, against the
+# machine's own drains. Nothing here opens a device, so every case runs on a runner with
+# no display. The authored-image helpers are the machine tests'.
+neasant_add_test(player_files_test tools/player_files_test.cpp LINK neasant_player)
+target_include_directories(player_files_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/nes)

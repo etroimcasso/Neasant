@@ -14,6 +14,7 @@ endif()
 
 option(NEASANT_BUILD_TESTS "Build the test suite" ${NEASANT_IS_TOP_LEVEL})
 option(NEASANT_BUILD_TOOLS "Build the command-line tools" ${NEASANT_IS_TOP_LEVEL})
+option(NEASANT_BUILD_PLAYER "Build the player, which needs SDL3" ${NEASANT_IS_TOP_LEVEL})
 
 # Third-party reference data is never vendored. Each set is a path option the
 # tests read; an unset path registers the test and skips it with a reason.
@@ -104,9 +105,41 @@ if(NOT MSVC)
   target_compile_options(neasant_palette PRIVATE -ffunction-sections -fdata-sections)
 endif()
 
+# ── SDL3, for the player ────────────────────────────────────────────────────
+# The player is the one target that reaches SDL; the library and the palette
+# decoder never link it. A parent build that already has an SDL3::SDL3 target
+# supplies it; otherwise the pinned submodule under third_party/sdl is built
+# from source, statically, with the subsystems a window, a gamepad and a
+# playback device do not need switched off.
+if(NEASANT_BUILD_PLAYER AND NEASANT_BUILD_TOOLS AND NOT TARGET SDL3::SDL3)
+  if(NOT EXISTS "${PROJECT_SOURCE_DIR}/third_party/sdl/CMakeLists.txt")
+    message(FATAL_ERROR
+      "The player builds on SDL3, and third_party/sdl is empty. Fetch it with\n"
+      "  git submodule update --init third_party/sdl\n"
+      "or configure without the player: -DNEASANT_BUILD_PLAYER=OFF")
+  endif()
+  set(SDL_SHARED       OFF CACHE BOOL "" FORCE)
+  set(SDL_STATIC       ON  CACHE BOOL "" FORCE)
+  set(SDL_TEST_LIBRARY OFF CACHE BOOL "" FORCE)
+  set(SDL_AUDIO        ON  CACHE BOOL "" FORCE)  # the playback device the run's sound goes to
+  set(SDL_JOYSTICK     ON  CACHE BOOL "" FORCE)  # the gamepad API the pads are read through
+  set(SDL_CAMERA       OFF CACHE BOOL "" FORCE)
+  set(SDL_DIALOG       OFF CACHE BOOL "" FORCE)
+  set(SDL_GPU          OFF CACHE BOOL "" FORCE)
+  set(SDL_HAPTIC       OFF CACHE BOOL "" FORCE)
+  set(SDL_POWER        OFF CACHE BOOL "" FORCE)
+  set(SDL_SENSOR       OFF CACHE BOOL "" FORCE)
+  add_subdirectory(third_party/sdl EXCLUDE_FROM_ALL)
+  # SDL's headers are system headers to the targets that include them: held to
+  # SDL's own bar, not this project's warning flags.
+  set_property(TARGET SDL3_Headers APPEND PROPERTY INTERFACE_SYSTEM_INCLUDE_DIRECTORIES
+    $<TARGET_PROPERTY:SDL3_Headers,INTERFACE_INCLUDE_DIRECTORIES>)
+endif()
+
 # ── Tools ───────────────────────────────────────────────────────────────────
 # The command-line tools and the libraries behind them. The suite links those
-# libraries, so the tools build whenever it does.
+# libraries, so the tools build whenever it does; the player's own target builds
+# under NEASANT_BUILD_PLAYER as well.
 if(NEASANT_BUILD_TOOLS OR NEASANT_BUILD_TESTS)
   add_subdirectory(tools)
 endif()
