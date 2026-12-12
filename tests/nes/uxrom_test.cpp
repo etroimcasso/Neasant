@@ -244,14 +244,14 @@ TEST(UxromBoard, BoardForRefusals) {
                 4 * kBank, 0)),
             "UxROM has no alternative nametable layout; a mirroring in the config overrides "
             "the header's bits");
-  EXPECT_EQ(boardRefusal(cartridgeFrom(inesHeader({.mapper = 4}), 16384, 8192)),
-            "mapper 4 is not built; NROM (0) and UxROM (2) are");
-  EXPECT_EQ(boardRefusal(cartridgeFrom(inesHeader({.prgUnits = 8, .chrUnits = 0, .mapper = 94}),
-                                       8 * kBank, 0)),
-            "mapper 94 is not built; NROM (0) and UxROM (2) are");
-  EXPECT_EQ(boardRefusal(cartridgeFrom(inesHeader({.prgUnits = 8, .chrUnits = 0, .mapper = 180}),
-                                       8 * kBank, 0)),
-            "mapper 180 is not built; NROM (0) and UxROM (2) are");
+  EXPECT_TRUE(boardRefusal(cartridgeFrom(inesHeader({.mapper = 4}), 16384, 8192))
+                  .starts_with("mapper 4 is not built; the boards built are 0 (NROM)"));
+  EXPECT_TRUE(boardRefusal(cartridgeFrom(inesHeader({.prgUnits = 8, .chrUnits = 0, .mapper = 94}),
+                                         8 * kBank, 0))
+                  .starts_with("mapper 94 is not built; the boards built are 0 (NROM)"));
+  EXPECT_TRUE(boardRefusal(cartridgeFrom(inesHeader({.prgUnits = 8, .chrUnits = 0, .mapper = 180}),
+                                         8 * kBank, 0))
+                  .starts_with("mapper 180 is not built; the boards built are 0 (NROM)"));
 }
 
 TEST(UxromBoard, BoardForAcceptsEveryShape) {
@@ -630,8 +630,8 @@ TEST(Suite240p, TheBnromBuildNamesMapper34AndSkips) {
   loadOrSkip(NEASANT_NES_TEST_ROMS, "NEASANT_NES_TEST_ROMS", "NEASANT_REQUIRE_NES_TEST_ROMS",
              "240pee/240pee-bnrom.nes", image);
   if (!image) return;
-  EXPECT_EQ(boardRefusal(makeCartridge(*image)),
-            "mapper 34 is not built; NROM (0) and UxROM (2) are");
+  EXPECT_TRUE(boardRefusal(makeCartridge(*image))
+                  .starts_with("mapper 34 is not built; the boards built are 0 (NROM)"));
   GTEST_SKIP() << "240pee/240pee-bnrom.nes is on BNROM, mapper 34, which is not built";
 }
 

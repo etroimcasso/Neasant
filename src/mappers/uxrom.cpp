@@ -29,7 +29,7 @@ bool cpuCycle(Uxrom& board, const Cartridge& cartridge, CpuPins& pins,
       // submapper 1 is the board without the conflict, 2 the board with it, and 0 the
       // iNES default, built as the boards the page draws.
       const std::uint8_t driven =
-          cartridge.header.submapper == 1
+          cartridge.submapper == 1
               ? pins.data
               : static_cast<std::uint8_t>(pins.data & romByte(board, cartridge, address));
       // The register holds the bits the ROM has banks for ("UxROM", Registers).
@@ -75,6 +75,10 @@ bool ppuAccess(Uxrom&, const Cartridge& cartridge, PpuPins& pins, std::span<std:
 Mirroring mirroring(const Uxrom&, const Cartridge& cartridge) noexcept {
   // NESdev wiki, "UxROM", Solder pad config.
   return cartridge.mirroring;
+}
+
+bool irqAsserted(const Uxrom&) noexcept {
+  return false;
 }
 
 }  // namespace neasant

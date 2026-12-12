@@ -89,6 +89,23 @@ target_compile_definitions(nes_uxrom_test PRIVATE
   NEASANT_NES_TEST_ROMS="${NEASANT_NES_TEST_ROMS}"
   NEASANT_240P_SUITE_DIR="${NEASANT_240P_SUITE_DIR}")
 
+# MMC1, mapper 1, on the pins: boardFor's acceptance of every shape and its refusals by
+# message, the serial port's five writes and the register bits 14-13 of the address
+# select, the bit 7 reset, the write ignored on the cycle after a write, the PRG bank
+# modes, the CHR modes and the bits the CHR has, the arrangement on the CIRAM lines, the
+# PRG RAM window under both enables and the SNROM enable following PPU A12, SUROM's
+# outer bank and SOROM's, SXROM's and SZROM's RAM banks, the submapper in the cartridge
+# value, single-screen refused on the fixed boards, the IRQ query; on the machine a
+# program loading the registers, a read-modify-write landing one bit, the board seeing
+# a cycle below the cartridge, the save under the enable, a snapshot and a reset;
+# Bregalad's mmc1_a12 program with its enable following the chip's fetches and
+# Cadaver's scroll demo on one bank, parked in its wait for the NMI the PPU's warm-up
+# window withholds, both from NEASANT_NES_TEST_ROMS on the CPU programs' terms. The
+# harness and the authored-image helpers are the machine tests'.
+neasant_add_test(nes_mmc1_test nes/mmc1_test.cpp nes/rom_harness.cpp)
+target_compile_definitions(nes_mmc1_test PRIVATE
+  NEASANT_NES_TEST_ROMS="${NEASANT_NES_TEST_ROMS}")
+
 # The machine around the core: construction from a config value and its refusals, one
 # CPU cycle a step with the reset sequence over the first seven, the master-cycle budget
 # and its overshoot, the bus decode over work RAM, the cartridge, open bus, the PPU's

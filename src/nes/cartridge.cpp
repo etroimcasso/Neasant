@@ -153,6 +153,7 @@ Cartridge makeCartridge(std::span<const std::uint8_t> image, const CartridgeOver
   cartridge.prgRom.assign(prg.begin(), prg.end());
   cartridge.chrRom.assign(chr.begin(), chr.end());
   cartridge.mapper = overrides.mapper.value_or(header.mapper);
+  cartridge.submapper = overrides.submapper.value_or(header.submapper);
   cartridge.mirroring = overrides.mirroring.value_or(header.mirroring);
   cartridge.alternativeNametables = !overrides.mirroring && header.alternativeNametables;
   cartridge.prgRamBytes =

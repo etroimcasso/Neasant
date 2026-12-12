@@ -48,4 +48,8 @@ Mirroring mirroring(const Nrom&, const Cartridge& cartridge) noexcept {
   return cartridge.mirroring;
 }
 
+bool irqAsserted(const Nrom&) noexcept {
+  return false;
+}
+
 }  // namespace neasant

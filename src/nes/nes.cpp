@@ -143,6 +143,7 @@ Nes::Nes(NesConfig config)
                                 " is above the CPU clock; 1789772 is the most");
   }
   cartridge_ = makeCartridge(config.rom, CartridgeOverrides{.mapper = config.mapper,
+                                                             .submapper = config.submapper,
                                                              .mirroring = config.mirroring,
                                                              .prgRamBytes = config.prgRamBytes,
                                                              .chrRamBytes = config.chrRamBytes,
@@ -426,6 +427,14 @@ std::uint8_t Nes::busRead(std::uint16_t address, CycleKind kind, AccessSource so
       break;
     }
   }
+  // The connector carries every cycle's address, data and R/W to the board whatever the
+  // console decodes the address to (NESdev wiki, "Cartridge connector", Signal
+  // descriptions); below $4020 the console's own device has answered, the data lines
+  // carry its byte, and the board's return is not read back.
+  if (target != Target::Cartridge) {
+    CpuPins pins{.address = address, .data = value};
+    static_cast<void>(boardCpuCycle(state_.board, cartridge_, pins, state_.prgRam));
+  }
   // NESdev wiki, "Open bus behavior", CPU open bus: the last byte read.
   if (!leavesBus) state_.mdr = value;
   observe(address, value, false, kind, source);
@@ -437,7 +446,8 @@ void Nes::busWrite(std::uint16_t address, std::uint8_t value, CycleKind kind,
   // NESdev wiki, "Controller reading", Clock timing: a write is not a read of a port's
   // register, so it raises every clock line.
   clockJoypads(std::nullopt);
-  switch (decode(address)) {
+  const Target target = decode(address);
+  switch (target) {
     case Target::WorkRam:
       state_.ram[address & 0x07FFu] = value;
       break;
@@ -481,6 +491,14 @@ void Nes::busWrite(std::uint16_t address, std::uint8_t value, CycleKind kind,
       boardCpuCycle(state_.board, cartridge_, pins, state_.prgRam);
       break;
     }
+  }
+  // The connector carries every cycle's address, data and R/W to the board whatever the
+  // console decodes the address to (NESdev wiki, "Cartridge connector", Signal
+  // descriptions); below $4020 the console's own device has answered, the data lines
+  // carry its byte, and the board's return is not read back.
+  if (target != Target::Cartridge) {
+    CpuPins pins{.address = address, .data = value, .write = true};
+    static_cast<void>(boardCpuCycle(state_.board, cartridge_, pins, state_.prgRam));
   }
   // NESdev wiki, "Open bus behavior", Electrical basis: a value placed on the data bus
   // floats there to be read again.
@@ -604,10 +622,11 @@ PpuDotEvent Nes::machineCycle() {
   // The dots whose master cycle falls before M2 rises, then the cycle's one access,
   // then the dots that fall after it, which a read of $2002 under way is told (NESdev
   // wiki, "PPU frame timing", VBL Flag Timing), then the APU's tick and a cycle of its
-  // output, then the two lines as the CPU samples them at the cycle's end (NESdev wiki,
-  // "CPU interrupts", Detailed interrupt behavior: the edge and level detectors sample
-  // during the second half of each cycle). The dots write the picture while a frame
-  // observer is set, and the dot that begins a picture marks it whole by that.
+  // output, then the two lines as the CPU samples them at the cycle's end, the IRQ line
+  // the APU's output or the board's (NESdev wiki, "CPU interrupts", Detailed interrupt
+  // behavior: the edge and level detectors sample during the second half of each cycle).
+  // The dots write the picture while a frame observer is set, and the dot that begins a
+  // picture marks it whole by that.
   const std::uint64_t access = state_.master + kMasterCyclesToM2Rise;
   const std::uint64_t end = state_.master + kMasterCyclesPerCpuCycle;
   const PpuInputs inputs = ppuInputs();
@@ -631,14 +650,14 @@ PpuDotEvent Nes::machineCycle() {
     state_.dotClock += kMasterCyclesPerDot;
   }
   apuTickCycle(state_.apu, state_.apuPhase);
-  // The output takes the level the tick left; the cartridge's level is 0, neither board
+  // The output takes the level the tick left; the cartridge's level is 0, no board built
   // carrying sound hardware.
   if (const std::optional<std::int16_t> sample =
           apuDecimate(state_.apu, ApuInputs{.audioRate = audioRate_, .expansion = 0})) {
     frames_.push_back(*sample);
   }
   cpu_.setNmiLine(ppuNmiAsserted(state_.ppu));
-  cpu_.setIrqLine(apuIrqAsserted(state_.apu));
+  cpu_.setIrqLine(apuIrqAsserted(state_.apu) || boardIrqAsserted(state_.board));
   state_.master = end;
   state_.apuPhase = static_cast<std::uint8_t>(state_.apuPhase ^ 1u);
   state_.cpu = cpu_.state();

@@ -108,6 +108,10 @@ constexpr Program kIrqProgram{0xA9, 0x00, 0x8D, 0x17, 0x40, 0x58, 0x4C, 0x06, 0x
 // reports within seven seconds.
 constexpr std::uint64_t kGuardFrames = 1800;
 
+// The guard for the multi-test builds, in frames: two minutes at the console's rate. Each
+// runs its sub-tests in turn, and each sub-test's own build reports within seven seconds.
+constexpr std::uint64_t kMultiTestGuardFrames = 7200;
+
 std::string romsDir() { return NEASANT_NES_TEST_ROMS; }
 
 bool romsRequired() {
@@ -141,32 +145,23 @@ void loadOrSkip(const std::string& relative, std::optional<Bytes>& image) {
 }
 
 // Boots the ROM on a machine built with the defaults, or with `mapper` stated over the
-// header and the CPU-PPU alignment `alignment`, runs it to its report and requires a
-// pass.
+// header and the CPU-PPU alignment `alignment`, runs it to its report within
+// `guardFrames` and requires a pass.
 void expectPass(const std::string& relative, Report report,
                 std::optional<std::uint16_t> mapper = std::nullopt,
-                std::uint8_t alignment = 0) {
+                std::uint8_t alignment = 0, std::uint64_t guardFrames = kGuardFrames) {
   std::optional<Bytes> image;
   loadOrSkip(relative, image);
   if (!image) return;
   Nes machine(NesConfig{.rom = *image, .alignment = alignment, .mapper = mapper});
-  const RomResult result = runUntilResult(machine, report, kGuardFrames);
-  EXPECT_TRUE(result.reported) << relative << " did not report within " << kGuardFrames
+  const RomResult result = runUntilResult(machine, report, guardFrames);
+  EXPECT_TRUE(result.reported) << relative << " did not report within " << guardFrames
                                << " frames\n--- text ---\n"
                                << result.text << "\n------------";
   if (!result.reported) return;
   EXPECT_TRUE(result.passed) << relative << " reports a failure after " << result.frames
                              << " frames\n--- text ---\n"
                              << result.text << "\n------------";
-}
-
-// Registers a program the machine cannot run: the file is looked for as above, so a
-// required clone that lacks it fails, and the case then skips naming what it needs.
-void skipNeeding(const std::string& relative, const std::string& needs) {
-  std::optional<Bytes> image;
-  loadOrSkip(relative, image);
-  if (!image) return;
-  GTEST_SKIP() << relative << " needs " << needs;
 }
 
 }  // namespace
@@ -639,10 +634,10 @@ TEST(Machine, AudioRateIsConfigAndRefusedAboveTheCpuClock) {
 
 // ---- apu_test ----
 
-// The multi-test build, on mapper 1 (its readme).
+// The multi-test build: every sub-test in turn from its own 16 KB bank of a 128 KB MMC1
+// cartridge (its readme, "Multi-tests"; build_rom.s, std_reset).
 TEST(ApuTest, ApuTest) {
-  skipNeeding("apu_test/apu_test.nes",
-              "mapper 1, which is not built; its sub-tests run from rom_singles");
+  expectPass("apu_test/apu_test.nes", Report::Memory, std::nullopt, 0, kMultiTestGuardFrames);
 }
 
 // "Tests length counter operation for the four main channels" (its readme). Reports in
@@ -785,10 +780,11 @@ TEST(BlarggApu2005, Rom11LenReloadTiming) {
 
 // ---- cpu_interrupts_v2 ----
 
-// The multi-test build, on mapper 1 (its readme).
+// The multi-test build: every sub-test in turn from its own 16 KB bank of an 80 KB MMC1
+// cartridge (its readme, "Multi-tests"; build_rom.s, std_reset).
 TEST(CpuInterrupts, CpuInterrupts) {
-  skipNeeding("cpu_interrupts_v2/cpu_interrupts.nes",
-              "mapper 1, which is not built; its sub-tests run from rom_singles");
+  expectPass("cpu_interrupts_v2/cpu_interrupts.nes", Report::Memory, std::nullopt, 0,
+             kMultiTestGuardFrames);
 }
 
 // "Tests the delay in CLI taking effect, and some basic aspects of IRQ handling and the

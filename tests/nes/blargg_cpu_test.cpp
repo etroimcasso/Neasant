@@ -43,6 +43,10 @@ using neasant::nes_tests::runUntilResult;
 // reports within seven seconds; instr_timing's readme says it takes about 25.
 constexpr std::uint64_t kGuardFrames = 1800;
 
+// The guard for the multi-test builds, in frames: two minutes at the console's rate. Each
+// runs its sub-tests in turn, and each sub-test's own build reports within seven seconds.
+constexpr std::uint64_t kMultiTestGuardFrames = 7200;
+
 std::string romsDir() { return NEASANT_NES_TEST_ROMS; }
 
 bool romsRequired() {
@@ -78,30 +82,22 @@ void loadOrSkip(const std::string& relative, std::optional<Bytes>& image) {
 }
 
 // Boots the ROM on a machine built with the defaults, or with `mapper` stated over the
-// header, runs it to its report and requires a pass.
+// header, runs it to its report within `guardFrames` and requires a pass.
 void expectPass(const std::string& relative, Report report,
-                std::optional<std::uint16_t> mapper = std::nullopt) {
+                std::optional<std::uint16_t> mapper = std::nullopt,
+                std::uint64_t guardFrames = kGuardFrames) {
   std::optional<Bytes> image;
   loadOrSkip(relative, image);
   if (!image) return;
   Nes machine(NesConfig{.rom = *image, .mapper = mapper});
-  const RomResult result = runUntilResult(machine, report, kGuardFrames);
-  EXPECT_TRUE(result.reported) << relative << " did not report within " << kGuardFrames
+  const RomResult result = runUntilResult(machine, report, guardFrames);
+  EXPECT_TRUE(result.reported) << relative << " did not report within " << guardFrames
                                << " frames\n--- text ---\n"
                                << result.text << "\n------------";
   if (!result.reported) return;
   EXPECT_TRUE(result.passed) << relative << " reports a failure after " << result.frames
                              << " frames\n--- text ---\n"
                              << result.text << "\n------------";
-}
-
-// Registers a program the machine cannot run: the file is looked for as above, so a
-// required clone that lacks it fails, and the case then skips naming what it needs.
-void skipNeeding(const std::string& relative, const std::string& needs) {
-  std::optional<Bytes> image;
-  loadOrSkip(relative, image);
-  if (!image) return;
-  GTEST_SKIP() << relative << " needs " << needs;
 }
 
 }  // namespace
@@ -162,15 +158,18 @@ TEST(CpuExecSpace, TestCpuExecSpacePpuio) {
   expectPass("cpu_exec_space/test_cpu_exec_space_ppuio.nes", Report::Memory);
 }
 
-// The multi-test build: 256 KB of PRG on mapper 1 (its readme, "Multi-tests").
+// The multi-test build: every sub-test in turn from its own 16 KB bank of a 256 KB MMC1
+// cartridge (its readme, "Multi-tests"; build_rom.s, std_reset).
 TEST(InstrTestV5, AllInstrs) {
-  skipNeeding("instr_test-v5/all_instrs.nes",
-              "mapper 1, which is not built; its sub-tests run from rom_singles");
+  expectPass("instr_test-v5/all_instrs.nes", Report::Memory, std::nullopt,
+             kMultiTestGuardFrames);
 }
 
+// The multi-test build: every sub-test in turn from its own 16 KB bank of a 256 KB MMC1
+// cartridge (its readme, "Multi-tests"; build_rom.s, std_reset).
 TEST(InstrTestV5, OfficialOnly) {
-  skipNeeding("instr_test-v5/official_only.nes",
-              "mapper 1, which is not built; its sub-tests run from rom_singles");
+  expectPass("instr_test-v5/official_only.nes", Report::Memory, std::nullopt,
+             kMultiTestGuardFrames);
 }
 
 // The shell's own ground: interrupts stay off, PHP, PLP, PHA, JSR and RTS (its readme and
@@ -259,10 +258,11 @@ TEST(InstrTestV5, Singles16Special) {
   expectPass("instr_test-v5/rom_singles/16-special.nes", Report::Memory);
 }
 
-// The multi-test build, on mapper 1 (its readme, "Multi-tests").
+// The multi-test build: every sub-test in turn from its own 16 KB bank of a 32 KB MMC1
+// cartridge (its readme, "Multi-tests"; build_rom.s, std_reset).
 TEST(InstrTiming, InstrTiming) {
-  skipNeeding("instr_timing/instr_timing.nes",
-              "mapper 1, which is not built; its sub-tests run from rom_singles");
+  expectPass("instr_timing/instr_timing.nes", Report::Memory, std::nullopt,
+             kMultiTestGuardFrames);
 }
 
 // Every instruction timed against the APU's length counter (its readme, "Requirements" and
@@ -276,10 +276,11 @@ TEST(InstrTiming, Singles2BranchTiming) {
   expectPass("instr_timing/rom_singles/2-branch_timing.nes", Report::Memory);
 }
 
-// The multi-test build, on mapper 1 (its readme, "Multi-tests").
+// The multi-test build: every sub-test in turn from its own 16 KB bank of a 64 KB MMC1
+// cartridge (its readme, "Multi-tests"; build_rom.s, std_reset).
 TEST(InstrMisc, InstrMisc) {
-  skipNeeding("instr_misc/instr_misc.nes",
-              "mapper 1, which is not built; its sub-tests run from rom_singles");
+  expectPass("instr_misc/instr_misc.nes", Report::Memory, std::nullopt,
+             kMultiTestGuardFrames);
 }
 
 // STA abs,X and LDA abs,X wrapping from $FFFF to $0000 (its readme).

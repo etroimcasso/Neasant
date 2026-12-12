@@ -33,4 +33,7 @@ bool ppuAccess(Nrom&, const Cartridge& cartridge, PpuPins& pins, std::span<std::
 // The mirroring the board is wired for.
 [[nodiscard]] Mirroring mirroring(const Nrom&, const Cartridge& cartridge) noexcept;
 
+// The board's IRQ output: NROM has none, so never asserted.
+[[nodiscard]] bool irqAsserted(const Nrom&) noexcept;
+
 }  // namespace neasant

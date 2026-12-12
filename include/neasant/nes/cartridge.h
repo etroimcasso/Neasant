@@ -29,10 +29,19 @@ enum class HeaderFormat : std::uint8_t { Ines, Nes2 };
 // kilobytes an address reaches (NESdev wiki, "Mirroring", Nametable Mirroring;
 // "Cartridge connector", CIRAM A10). Horizontal mirroring takes PPU A11, so the two
 // nametables sit one above the other; vertical mirroring takes PPU A10, so they sit side
-// by side. Four-screen is a board with its own nametable RAM, which answers instead of
-// the console's; a header's two layout bits name the first two, and a board or a host's
-// override names the third.
-enum class Mirroring : std::uint8_t { Horizontal, Vertical, FourScreen };
+// by side. Single-screen takes one kilobyte of the console's RAM for every nametable,
+// the lower or the upper, on a board whose register selects it; the MMC1 page calls them
+// screen A and screen B and AxROM's page selects them by one bit (NESdev wiki,
+// "Mirroring", Single-Screen). A header cannot name it. Four-screen is a board with its
+// own nametable RAM, which answers instead of the console's. A header's two layout bits
+// name horizontal and vertical, and a board or a host's override names the others.
+enum class Mirroring : std::uint8_t {
+  Horizontal,
+  Vertical,
+  SingleScreenLower,
+  SingleScreenUpper,
+  FourScreen
+};
 
 // The console an image is for (NESdev wiki, "NES 2.0", byte 7; "iNES", Flags 7).
 enum class ConsoleType : std::uint8_t { Nes, VsSystem, Playchoice10, Extended };
@@ -87,10 +96,12 @@ struct CartridgeHeader {
 [[nodiscard]] std::optional<CartridgeHeader> parseCartridgeHeader(
     std::span<const std::uint8_t> image) noexcept;
 
-// What a host states over the header: the mapper, the mirroring, the two RAM sizes (0
-// for none) and the battery flag. A field left empty takes the header's value.
+// What a host states over the header: the mapper, the submapper, the mirroring, the two
+// RAM sizes (0 for none) and the battery flag. A field left empty takes the header's
+// value.
 struct CartridgeOverrides {
   std::optional<std::uint16_t> mapper{};
+  std::optional<std::uint8_t> submapper{};
   std::optional<Mirroring> mirroring{};
   std::optional<std::size_t> prgRamBytes{};
   std::optional<std::size_t> chrRamBytes{};
@@ -106,6 +117,7 @@ struct Cartridge {
   std::vector<std::uint8_t> prgRom;
   std::vector<std::uint8_t> chrRom;      // empty when the header declares none
   std::uint16_t mapper = 0;
+  std::uint8_t submapper = 0;            // the header's under NES 2.0, 0 under iNES, or the override's
   Mirroring mirroring = Mirroring::Horizontal;
   bool alternativeNametables = false;    // the header's bit; false once an override names the mirroring
   std::size_t prgRamBytes = 0;

@@ -67,6 +67,7 @@ add_library(neasant STATIC
   src/nes/cartridge.cpp
   src/nes/board.cpp
   src/mappers/nrom.cpp
+  src/mappers/mmc1.cpp
   src/mappers/uxrom.cpp
   src/ppu/ppu.cpp
   src/apu/apu.cpp

@@ -119,6 +119,10 @@ Nes prepared(const Bytes& image, std::uint8_t alignment, Edit edit) {
 // 30 seconds for its run, the longest here.
 constexpr std::uint64_t kGuardFrames = 3600;
 
+// The guard for the multi-test builds, in frames: two minutes at the console's rate. Each
+// runs its sub-tests in turn, and each sub-test's own build reports within seven seconds.
+constexpr std::uint64_t kMultiTestGuardFrames = 7200;
+
 std::string romsDir() { return NEASANT_NES_TEST_ROMS; }
 
 bool romsRequired() {
@@ -161,23 +165,27 @@ void skipNeeding(const std::string& relative, const std::string& needs) {
 }
 
 // Boots the ROM on a machine built with the defaults, or with the CPU-PPU alignment
-// `alignment` and the power-on pattern `ramSeed`, and runs it to its report.
+// `alignment` and the power-on pattern `ramSeed`, and runs it to its report within
+// `guardFrames`.
 std::optional<RomResult> runProgram(const std::string& relative, Report report,
                                     std::uint8_t alignment = 0,
-                                    std::span<const std::uint8_t> ramSeed = {}) {
+                                    std::span<const std::uint8_t> ramSeed = {},
+                                    std::uint64_t guardFrames = kGuardFrames) {
   std::optional<Bytes> image;
   loadOrSkip(relative, image);
   if (!image) return std::nullopt;
   Nes machine(NesConfig{.rom = *image, .alignment = alignment, .ramSeed = ramSeed});
-  return runUntilResult(machine, report, kGuardFrames);
+  return runUntilResult(machine, report, guardFrames);
 }
 
 // Runs the ROM as runProgram does and requires a pass.
 void expectPass(const std::string& relative, Report report, std::uint8_t alignment = 0,
-                std::span<const std::uint8_t> ramSeed = {}) {
-  const std::optional<RomResult> result = runProgram(relative, report, alignment, ramSeed);
+                std::span<const std::uint8_t> ramSeed = {},
+                std::uint64_t guardFrames = kGuardFrames) {
+  const std::optional<RomResult> result =
+      runProgram(relative, report, alignment, ramSeed, guardFrames);
   if (!result) return;
-  EXPECT_TRUE(result->reported) << relative << " did not report within " << kGuardFrames
+  EXPECT_TRUE(result->reported) << relative << " did not report within " << guardFrames
                                 << " frames\n--- text ---\n"
                                 << result->text << "\n------------";
   if (!result->reported) return;
@@ -457,10 +465,10 @@ TEST(PpuSkip, TheMachinePutsTheSkipOnTheWritesThirdDot) {
 
 // ---- PpuVblNmi ----
 
-// The multi-test build, on mapper 1 (its readme, "Multi-tests").
+// The multi-test build: every sub-test in turn from its own 16 KB bank of a 256 KB MMC1
+// cartridge (its readme, "Multi-tests"; build_rom.s, std_reset).
 TEST(PpuVblNmi, PpuVblNmi) {
-  skipNeeding("ppu_vbl_nmi/ppu_vbl_nmi.nes",
-              "mapper 1, which is not built; its sub-tests run from rom_singles");
+  expectPass("ppu_vbl_nmi/ppu_vbl_nmi.nes", Report::Memory, 0, {}, kMultiTestGuardFrames);
 }
 
 // "Tests basic VBL operation and VBL period" (its readme).
