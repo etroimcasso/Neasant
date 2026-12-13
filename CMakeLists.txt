@@ -70,6 +70,7 @@ add_library(neasant STATIC
   src/mappers/mmc1.cpp
   src/mappers/uxrom.cpp
   src/mappers/cnrom.cpp
+  src/mappers/mmc3.cpp
   src/ppu/ppu.cpp
   src/apu/apu.cpp
   src/nes/nes.cpp

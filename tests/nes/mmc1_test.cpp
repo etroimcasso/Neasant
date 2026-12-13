@@ -366,9 +366,10 @@ TEST(Mmc1Board, BoardForRefusals) {
                                        {.submapper = std::uint8_t{6}})),
             "submapper 6 of mapper 1 (2ME) is not built");
 
-  const std::string mapper4 = boardRefusal(cartridgeFrom(inesHeader({.mapper = 4}), kBank, 8192));
-  EXPECT_TRUE(mapper4.starts_with("mapper 4" + std::string(kNotBuilt))) << mapper4;
-  EXPECT_NE(mapper4.find("1 (MMC1)"), std::string::npos) << mapper4;
+  const std::string mapper255 =
+      boardRefusal(cartridgeFrom(inesHeader({.mapper = 255}), kBank, 8192));
+  EXPECT_TRUE(mapper255.starts_with("mapper 255" + std::string(kNotBuilt))) << mapper255;
+  EXPECT_NE(mapper255.find("1 (MMC1)"), std::string::npos) << mapper255;
   const std::string mapper155 =
       boardRefusal(cartridgeFrom(inesHeader({.prgUnits = 8, .chrUnits = 0, .mapper = 155}),
                                  8 * kBank, 0));

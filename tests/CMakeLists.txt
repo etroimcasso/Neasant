@@ -118,6 +118,26 @@ target_compile_definitions(nes_mmc1_test PRIVATE
 # tests'.
 neasant_add_test(nes_cnrom_test nes/cnrom_test.cpp)
 
+# MMC3, mapper 4, on the pins: boardFor's acceptance of every shape and its refusals by
+# message, the MMC6, MC-ACC and T9552 submappers and the four-screen boards refused by
+# name, the bank select and bank data ports loading each register with the bits it keeps,
+# the two PRG windows swapped by the mode bit over the two fixed banks, the CHR halves
+# swapped by the inversion bit over ROM and over RAM, the PRG RAM window under the protect
+# register's enable and write-protection bits, the CIRAM lines following the nametable
+# register and the pad under submapper 2, the A12 filter counting CPU cycles low on the
+# pins, the counter reloading, counting down and raising the output under both revisions,
+# the reload flag's block after a reload, the output held until acknowledged; on the
+# machine a program banking through the windows, the interrupt reaching the CPU through
+# $2006, the counter clocked once a line by the sprite fetches, a snapshot and a reset
+# keeping the pending interrupt; and blargg's eighteen MMC3 programs, each under the
+# submapper its revision names, the memory reports caught on the bus and the 2005 suite's
+# read from the screen, with two run under the other revision for the failure they report.
+# NEASANT_NES_TEST_ROMS and NEASANT_REQUIRE_NES_TEST_ROMS as the CPU programs' test takes
+# them. The harness and the authored-image helpers are the machine tests'.
+neasant_add_test(nes_mmc3_test nes/mmc3_test.cpp nes/rom_harness.cpp)
+target_compile_definitions(nes_mmc3_test PRIVATE
+  NEASANT_NES_TEST_ROMS="${NEASANT_NES_TEST_ROMS}")
+
 # The machine around the core: construction from a config value and its refusals, one
 # CPU cycle a step with the reset sequence over the first seven, the master-cycle budget
 # and its overshoot, the bus decode over work RAM, the cartridge, open bus, the PPU's

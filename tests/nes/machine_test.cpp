@@ -118,8 +118,8 @@ TEST(NesBuild, RefusesWhatTheCartridgeAndBoardRefuse) {
   const Bytes fifteen(image.begin(), image.begin() + 15);
   EXPECT_EQ(buildRefusal(NesConfig{}), "an image of 0 bytes holds no 16-byte header");
   EXPECT_EQ(buildRefusal({.rom = fifteen}), "an image of 15 bytes holds no 16-byte header");
-  EXPECT_TRUE(buildRefusal({.rom = image, .mapper = 4})
-                  .starts_with("mapper 4 is not built; the boards built are 0 (NROM)"));
+  EXPECT_TRUE(buildRefusal({.rom = image, .mapper = 255})
+                  .starts_with("mapper 255 is not built; the boards built are 0 (NROM)"));
   EXPECT_EQ(buildRefusal({.rom = image, .mirroring = Mirroring::FourScreen}),
             "NROM has no four-screen RAM");
 }

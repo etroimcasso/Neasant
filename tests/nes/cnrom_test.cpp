@@ -244,8 +244,8 @@ TEST(CnromBoard, BoardForRefusals) {
             "mapper 185 is CNROM with chip-select copy protection on 8 KB of CHR ROM, which "
             "is not built");
   const std::string unbuilt =
-      boardRefusal(cartridgeFrom(inesHeader({.mapper = 4}), kBank, kChrBank));
-  EXPECT_TRUE(unbuilt.starts_with("mapper 4 is not built; the boards built are 0 (NROM)"));
+      boardRefusal(cartridgeFrom(inesHeader({.mapper = 255}), kBank, kChrBank));
+  EXPECT_TRUE(unbuilt.starts_with("mapper 255 is not built; the boards built are 0 (NROM)"));
   EXPECT_NE(unbuilt.find("3 (CNROM)"), std::string::npos);
 }
 

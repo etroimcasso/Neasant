@@ -244,8 +244,8 @@ TEST(UxromBoard, BoardForRefusals) {
                 4 * kBank, 0)),
             "UxROM has no alternative nametable layout; a mirroring in the config overrides "
             "the header's bits");
-  EXPECT_TRUE(boardRefusal(cartridgeFrom(inesHeader({.mapper = 4}), 16384, 8192))
-                  .starts_with("mapper 4 is not built; the boards built are 0 (NROM)"));
+  EXPECT_TRUE(boardRefusal(cartridgeFrom(inesHeader({.mapper = 255}), 16384, 8192))
+                  .starts_with("mapper 255 is not built; the boards built are 0 (NROM)"));
   EXPECT_TRUE(boardRefusal(cartridgeFrom(inesHeader({.prgUnits = 8, .chrUnits = 0, .mapper = 94}),
                                          8 * kBank, 0))
                   .starts_with("mapper 94 is not built; the boards built are 0 (NROM)"));
