@@ -81,15 +81,14 @@ void loadOrSkip(const std::string& relative, std::optional<Bytes>& image) {
   }
 }
 
-// Boots the ROM on a machine built with the defaults, or with `mapper` stated over the
-// header, runs it to its report within `guardFrames` and requires a pass.
+// Boots the ROM on a machine built with the defaults, runs it to its report within
+// `guardFrames` and requires a pass.
 void expectPass(const std::string& relative, Report report,
-                std::optional<std::uint16_t> mapper = std::nullopt,
                 std::uint64_t guardFrames = kGuardFrames) {
   std::optional<Bytes> image;
   loadOrSkip(relative, image);
   if (!image) return;
-  Nes machine(NesConfig{.rom = *image, .mapper = mapper});
+  Nes machine(NesConfig{.rom = *image});
   const RomResult result = runUntilResult(machine, report, guardFrames);
   EXPECT_TRUE(result.reported) << relative << " did not report within " << guardFrames
                                << " frames\n--- text ---\n"
@@ -127,10 +126,10 @@ TEST(UnstableConstant, TheMachineBuildsItsCoreWithTheConfigsValue) {
 }
 
 // Dummy reads of $2002 and its mirrors by LDA and STA in the indexed modes (its readme).
-// The header names mapper 3 with one 8 KB bank of CHR, which no bank select can move, so
-// the machine runs the image as NROM. The program reports on the screen.
+// The header names mapper 3 with one 8 KB bank of CHR, which no latch bit reaches, and
+// the machine builds that board. The program reports on the screen.
 TEST(CpuDummyReads, CpuDummyReads) {
-  expectPass("cpu_dummy_reads/cpu_dummy_reads.nes", Report::Screen, std::uint16_t{0});
+  expectPass("cpu_dummy_reads/cpu_dummy_reads.nes", Report::Screen);
 }
 
 // The two writes of every read-modify-write opcode, seen through $2004's auto-increment
@@ -161,15 +160,13 @@ TEST(CpuExecSpace, TestCpuExecSpacePpuio) {
 // The multi-test build: every sub-test in turn from its own 16 KB bank of a 256 KB MMC1
 // cartridge (its readme, "Multi-tests"; build_rom.s, std_reset).
 TEST(InstrTestV5, AllInstrs) {
-  expectPass("instr_test-v5/all_instrs.nes", Report::Memory, std::nullopt,
-             kMultiTestGuardFrames);
+  expectPass("instr_test-v5/all_instrs.nes", Report::Memory, kMultiTestGuardFrames);
 }
 
 // The multi-test build: every sub-test in turn from its own 16 KB bank of a 256 KB MMC1
 // cartridge (its readme, "Multi-tests"; build_rom.s, std_reset).
 TEST(InstrTestV5, OfficialOnly) {
-  expectPass("instr_test-v5/official_only.nes", Report::Memory, std::nullopt,
-             kMultiTestGuardFrames);
+  expectPass("instr_test-v5/official_only.nes", Report::Memory, kMultiTestGuardFrames);
 }
 
 // The shell's own ground: interrupts stay off, PHP, PLP, PHA, JSR and RTS (its readme and
@@ -261,8 +258,7 @@ TEST(InstrTestV5, Singles16Special) {
 // The multi-test build: every sub-test in turn from its own 16 KB bank of a 32 KB MMC1
 // cartridge (its readme, "Multi-tests"; build_rom.s, std_reset).
 TEST(InstrTiming, InstrTiming) {
-  expectPass("instr_timing/instr_timing.nes", Report::Memory, std::nullopt,
-             kMultiTestGuardFrames);
+  expectPass("instr_timing/instr_timing.nes", Report::Memory, kMultiTestGuardFrames);
 }
 
 // Every instruction timed against the APU's length counter (its readme, "Requirements" and
@@ -279,8 +275,7 @@ TEST(InstrTiming, Singles2BranchTiming) {
 // The multi-test build: every sub-test in turn from its own 16 KB bank of a 64 KB MMC1
 // cartridge (its readme, "Multi-tests"; build_rom.s, std_reset).
 TEST(InstrMisc, InstrMisc) {
-  expectPass("instr_misc/instr_misc.nes", Report::Memory, std::nullopt,
-             kMultiTestGuardFrames);
+  expectPass("instr_misc/instr_misc.nes", Report::Memory, kMultiTestGuardFrames);
 }
 
 // STA abs,X and LDA abs,X wrapping from $FFFF to $0000 (its readme).

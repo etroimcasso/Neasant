@@ -90,6 +90,50 @@ Board uxromFor(const Cartridge& cartridge) {
   return Board{Uxrom{}};
 }
 
+// Mapper 3 and what CNROM can carry (NESdev wiki, "CNROM": the infobox, Banks, Registers,
+// Solder Pad Configuration; "NES 2.0 submappers", 003).
+Board cnromFor(const Cartridge& cartridge) {
+  const std::size_t prgRom = cartridge.prgRom.size();
+  if (prgRom != 16384 && prgRom != 32768) {
+    throw std::invalid_argument("CNROM carries 16 or 32 KB of PRG ROM; the header declares " +
+                                std::to_string(prgRom) + " bytes");
+  }
+  // The CHR: 8 KB banks of ROM, one bank to sixteen, and no RAM. A single 8 KB bank is the
+  // same latch and ROM with no latch bit reaching the ROM.
+  const std::size_t chrRom = cartridge.chrRom.size();
+  if (cartridge.chrRamBytes != 0 || (chrRom != 8192 && chrRom != 16384 && chrRom != 32768 &&
+                                     chrRom != 65536 && chrRom != 131072)) {
+    throw std::invalid_argument("CNROM carries 8, 16, 32, 64 or 128 KB of CHR ROM and no CHR "
+                                "RAM; the header declares " + chrDeclared(cartridge));
+  }
+  // The PRG RAM: none, or Namco's 2 KB, which the window decodes; the 8 KB an iNES header
+  // infers is carried in the cartridge and decoded by nothing.
+  const std::size_t prgRam = cartridge.prgRamBytes;
+  if (prgRam != 0 && prgRam != 2048 && prgRam != 8192) {
+    throw std::invalid_argument(
+        "CNROM carries no PRG RAM, or 2 KB on Namco's board; the header declares " +
+        std::to_string(prgRam) + " bytes");
+  }
+  requireFixedMirroring("CNROM", cartridge);
+  switch (cartridge.submapper) {
+    case 0:
+    case 1:
+    case 2:
+      break;
+    case 4:
+    case 5:
+    case 6:
+    case 7:
+      throw std::invalid_argument("submapper " + std::to_string(cartridge.submapper) +
+                                  " of mapper 3 is mapper 185's chip-select wiring, which is "
+                                  "not built");
+    default:
+      throw std::invalid_argument("submapper " + std::to_string(cartridge.submapper) +
+                                  " is not one of mapper 3's");
+  }
+  return Board{Cnrom{}};
+}
+
 // Mapper 1 and what MMC1's boards can carry, each refusal the first that applies (NESdev
 // wiki, "MMC1": the infobox, the board table, SxROM connection variants, Summary and
 // SZROM; "NES 2.0 submappers", 001).
@@ -175,10 +219,16 @@ Board boardFor(const Cartridge& cartridge) {
       return mmc1For(cartridge);
     case 2:
       return uxromFor(cartridge);
+    case 3:
+      return cnromFor(cartridge);
+    case 185:
+      throw std::invalid_argument(
+          "mapper 185 is CNROM with chip-select copy protection on 8 KB of CHR ROM, "
+          "which is not built");
     default:
       throw std::invalid_argument("mapper " + std::to_string(cartridge.mapper) +
                                   " is not built; the boards built are 0 (NROM), 1 (MMC1), "
-                                  "2 (UxROM)");
+                                  "2 (UxROM), 3 (CNROM)");
   }
 }
 

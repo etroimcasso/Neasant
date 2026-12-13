@@ -37,10 +37,10 @@ constexpr std::array<const char*, 4> kFailWords{"Failed", "FAILED", "Error", "IN
 
 // The text as the program wrote it; a byte outside the printable range, the colour codes
 // of two suites among them, shows as a dot.
-std::string memoryText(const NesState& state) {
+std::string memoryText(std::span<const std::uint8_t> memory) {
   std::string text;
-  for (std::size_t i = kText; i < state.prgRam.size() && state.prgRam[i] != 0; ++i) {
-    const std::uint8_t byte = state.prgRam[i];
+  for (std::size_t i = kText; i < memory.size() && memory[i] != 0; ++i) {
+    const std::uint8_t byte = memory[i];
     const bool printable = byte == 10 || (byte >= 32 && byte <= 126);
     text += printable ? static_cast<char>(byte) : '.';
   }
@@ -68,49 +68,10 @@ std::optional<std::string> lastResultCode(const std::string& text) {
   return code;
 }
 
-}  // namespace
-
-std::optional<std::vector<std::uint8_t>> loadRom(const std::string& path) {
-  std::ifstream in(path, std::ios::binary);
-  if (!in) return std::nullopt;
-  return std::vector<std::uint8_t>(std::istreambuf_iterator<char>(in),
-                                   std::istreambuf_iterator<char>());
-}
-
-void PictureKeeper::frame(const VideoFrame& frame) {
-  dots.assign(frame.dots.begin(), frame.dots.end());
-  width = frame.width;
-  height = frame.height;
-  region = frame.region;
-  odd = frame.odd;
-  ++pictures;
-}
-
-std::string screenText(const NesState& state) {
-  std::string text;
-  // Both consoles print at the nametable at $2000 and both boards put it in the first
-  // kilobyte of the console's RAM (NESdev wiki, "Mirroring", Nametable Mirroring: CIRAM
-  // A10 from PPU A11 or PPU A10). The fonts place each glyph at the tile of its character
-  // code (cpu_dummy_reads's console.s loads ascii.chr; branch_timing_tests's console.a
-  // loads 59 glyphs from tile 32).
-  for (std::size_t row = 0; row < 30; ++row) {
-    for (std::size_t column = 0; column < 32; ++column) {
-      const std::uint8_t tile = state.ppu.ciram[row * 32 + column];
-      if (tile >= 32 && tile <= 126) {
-        text += static_cast<char>(tile);
-      } else if (tile == 0) {
-        text += ' ';
-      } else {
-        text += '.';
-      }
-    }
-    while (!text.empty() && text.back() == ' ') text.pop_back();
-    text += '\n';
-  }
-  return text;
-}
-
-RomResult runUntilResult(Nes& machine, Report report, std::uint64_t guardFrames) {
+// The loop of both forms of runUntilResult; `memory` answers the bytes the memory report
+// is read from, taken afresh each frame.
+template <class Memory>
+RomResult runLoop(Nes& machine, Report report, std::uint64_t guardFrames, Memory memory) {
   RomResult result;
   std::uint64_t resetIn = 0;
   bool awaitingRunning = false;
@@ -140,13 +101,13 @@ RomResult runUntilResult(Nes& machine, Report report, std::uint64_t guardFrames)
 
     // The program writes $80 and then the signature before anything else, so a status is
     // read only once the signature stands (text_out.s, init_text_out).
-    const auto& ram = state.prgRam;
+    const std::span<const std::uint8_t> ram = memory();
     if (ram.size() <= kText || ram[1] != kSignature[0] || ram[2] != kSignature[1] ||
         ram[3] != kSignature[2]) {
       continue;
     }
     const std::uint8_t status = ram[kStatus];
-    result.text = memoryText(state);
+    result.text = memoryText(ram);
 
     // The reset is given after the delay the program asks for; the status keeps $81 until
     // the program's shell has run again and written $80, so a request is honoured once.
@@ -173,6 +134,65 @@ RomResult runUntilResult(Nes& machine, Report report, std::uint64_t guardFrames)
     }
   }
   return result;
+}
+
+}  // namespace
+
+std::optional<std::vector<std::uint8_t>> loadRom(const std::string& path) {
+  std::ifstream in(path, std::ios::binary);
+  if (!in) return std::nullopt;
+  return std::vector<std::uint8_t>(std::istreambuf_iterator<char>(in),
+                                   std::istreambuf_iterator<char>());
+}
+
+void PictureKeeper::frame(const VideoFrame& frame) {
+  dots.assign(frame.dots.begin(), frame.dots.end());
+  width = frame.width;
+  height = frame.height;
+  region = frame.region;
+  odd = frame.odd;
+  ++pictures;
+}
+
+void ReportWindow::access(const BusAccess& access) {
+  if (access.write && access.address >= 0x6000 && access.address <= 0x7FFF) {
+    bytes[access.address - 0x6000u] = access.value;
+  }
+}
+
+std::string screenText(const NesState& state) {
+  std::string text;
+  // Both consoles print at the nametable at $2000 and both boards put it in the first
+  // kilobyte of the console's RAM (NESdev wiki, "Mirroring", Nametable Mirroring: CIRAM
+  // A10 from PPU A11 or PPU A10). The fonts place each glyph at the tile of its character
+  // code (cpu_dummy_reads's console.s loads ascii.chr; branch_timing_tests's console.a
+  // loads 59 glyphs from tile 32).
+  for (std::size_t row = 0; row < 30; ++row) {
+    for (std::size_t column = 0; column < 32; ++column) {
+      const std::uint8_t tile = state.ppu.ciram[row * 32 + column];
+      if (tile >= 32 && tile <= 126) {
+        text += static_cast<char>(tile);
+      } else if (tile == 0) {
+        text += ' ';
+      } else {
+        text += '.';
+      }
+    }
+    while (!text.empty() && text.back() == ' ') text.pop_back();
+    text += '\n';
+  }
+  return text;
+}
+
+RomResult runUntilResult(Nes& machine, Report report, std::uint64_t guardFrames) {
+  return runLoop(machine, report, guardFrames, [&machine] {
+    return std::span<const std::uint8_t>(machine.state().prgRam);
+  });
+}
+
+RomResult runUntilResult(Nes& machine, Report report, std::uint64_t guardFrames,
+                         std::span<const std::uint8_t> memory) {
+  return runLoop(machine, report, guardFrames, [memory] { return memory; });
 }
 
 }  // namespace neasant::nes_tests

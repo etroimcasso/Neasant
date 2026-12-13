@@ -1,5 +1,7 @@
 #include "neasant/mappers/mmc1.h"
 
+#include "pins.h"
+
 #include <algorithm>
 #include <cstddef>
 
@@ -109,29 +111,6 @@ std::size_t chrIndex(const Mmc1& board, const Cartridge& cartridge, std::size_t 
   return bank * 4096 + (address & 0x0FFF);
 }
 
-// The two CIRAM lines: /CE from PPU /A13, A10 by the control register's arrangement, the
-// lower kilobyte, the upper, PPU A10 or PPU A11 (NESdev wiki, "MMC1", Control;
-// "Mirroring", Single-Screen, Vertical and Horizontal; "Cartridge connector", Signal
-// descriptions).
-void driveCiram(const Mmc1& board, PpuPins& pins) noexcept {
-  const auto address = static_cast<std::size_t>(pins.address);
-  pins.ciramEnable = (address & 0x2000) != 0;
-  switch (board.control & 3u) {
-    case 0:
-      pins.ciramA10 = false;
-      break;
-    case 1:
-      pins.ciramA10 = true;
-      break;
-    case 2:
-      pins.ciramA10 = (address & 0x0400) != 0;
-      break;
-    default:
-      pins.ciramA10 = (address & 0x0800) != 0;
-      break;
-  }
-}
-
 }  // namespace
 
 bool cpuCycle(Mmc1& board, const Cartridge& cartridge, CpuPins& pins,
@@ -203,7 +182,8 @@ bool ppuAccess(Mmc1& board, const Cartridge& cartridge, PpuPins& pins,
                std::span<std::uint8_t> chrRam) {
   const auto address = static_cast<std::size_t>(pins.address);
   board.ppuA12 = (address & 0x1000) != 0;
-  driveCiram(board, pins);
+  // NESdev wiki, "MMC1", Control, bits 1-0: the arrangement the register holds.
+  boards::driveCiram(pins, mirroring(board, cartridge));
   if (address >= 0x2000) return false;
   // NESdev wiki, "MMC1", Banks: a switchable 4 KB CHR bank at $0000-$0FFF and another
   // at $1000-$1FFF. A write to CHR ROM changes nothing.

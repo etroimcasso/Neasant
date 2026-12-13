@@ -6,6 +6,7 @@
 // board only through the pins (cartridge.h): each CPU cycle and each PPU access is
 // presented as it happens, and the board answers on the lines.
 
+#include "neasant/mappers/cnrom.h"
 #include "neasant/mappers/mmc1.h"
 #include "neasant/mappers/nrom.h"
 #include "neasant/mappers/uxrom.h"
@@ -17,7 +18,7 @@
 
 namespace neasant {
 
-using Board = std::variant<Nrom, Mmc1, Uxrom>;
+using Board = std::variant<Nrom, Mmc1, Uxrom, Cnrom>;
 
 // The board a cartridge's mapper number names, ready to answer. Throws
 // std::invalid_argument for a mapper that is not built, and for a cartridge whose sizes

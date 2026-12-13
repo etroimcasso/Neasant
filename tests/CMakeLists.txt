@@ -106,6 +106,18 @@ neasant_add_test(nes_mmc1_test nes/mmc1_test.cpp nes/rom_harness.cpp)
 target_compile_definitions(nes_mmc1_test PRIVATE
   NEASANT_NES_TEST_ROMS="${NEASANT_NES_TEST_ROMS}")
 
+# CNROM, mapper 3, on the pins: boardFor's acceptance of every shape and its refusals by
+# message, mapper 185 and the chip-select submappers refused by name, the latch at
+# power-on and under a write anywhere in $8000-$FFFF, the bits it keeps for 8 to 128 KB
+# of CHR ROM, the bus conflict's AND under submappers 0 and 2 and its absence under 1,
+# 16 KB of PRG ROM repeated, the CHR banks on the PPU pins with the ROM unwritable, the
+# PRG RAM window nobody's but on Namco's 2 KB board, the CIRAM lines under each
+# mirroring, the IRQ query; on the machine a program selecting banks through ROM bytes
+# holding their numbers and reading them through $2007, the open bus the undecoded
+# window answers, a snapshot and a reset. The authored-image helpers are the machine
+# tests'.
+neasant_add_test(nes_cnrom_test nes/cnrom_test.cpp)
+
 # The machine around the core: construction from a config value and its refusals, one
 # CPU cycle a step with the reset sequence over the first seven, the master-cycle budget
 # and its overshoot, the bus decode over work RAM, the cartridge, open bus, the PPU's

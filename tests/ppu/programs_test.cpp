@@ -22,10 +22,11 @@
 #endif
 
 // The PPU's register file on the self-checking test programs: blargg's ppu_vbl_nmi,
-// vbl_nmi_timing, his 2005 PPU tests, ppu_open_bus, oam_read and oam_stress booted on the
-// machine and run to their report, with the two rules they measure beside them as hand
-// cases: a sprite's byte 2 read back as five bits, and the dot a write to $2001 reaches
-// the odd frame's skip on. The NEASANT_NES_TEST_ROMS option, the skips and
+// vbl_nmi_timing, his 2005 PPU tests, ppu_open_bus, oam_read and oam_stress, and
+// Bisqwit's and blargg's ppu_read_buffer on CNROM, booted on the machine and run to
+// their report, with the two rules they measure beside them as hand cases: a sprite's
+// byte 2 read back as five bits, and the dot a write to $2001 reaches the odd frame's
+// skip on. The NEASANT_NES_TEST_ROMS option, the skips and
 // NEASANT_REQUIRE_NES_TEST_ROMS are as in the CPU programs' test. The programs that time
 // the vertical-blank flag and the NMI to one PPU clock pass under alignment 0, the
 // config's default; their readmes say the console fails some of them after some resets.
@@ -53,6 +54,7 @@ using neasant::nes_tests::inesHeader;
 using neasant::nes_tests::loadRom;
 using neasant::nes_tests::placeProgram;
 using neasant::nes_tests::Report;
+using neasant::nes_tests::ReportWindow;
 using neasant::nes_tests::RomResult;
 using neasant::nes_tests::runUntilResult;
 
@@ -153,15 +155,6 @@ void loadOrSkip(const std::string& relative, std::optional<Bytes>& image) {
     }
     GTEST_SKIP() << path << " is absent";
   }
-}
-
-// Registers a program the machine cannot run: the file is looked for as above, so a
-// required clone that lacks it fails, and the case then skips naming what it needs.
-void skipNeeding(const std::string& relative, const std::string& needs) {
-  std::optional<Bytes> image;
-  loadOrSkip(relative, image);
-  if (!image) return;
-  GTEST_SKIP() << relative << " needs " << needs;
 }
 
 // Boots the ROM on a machine built with the defaults, or with the CPU-PPU alignment
@@ -627,9 +620,24 @@ TEST(OamRead, OamRead) { expectPass("oam_read/oam_read.nes", Report::Memory); }
 // the console passes it on one of its four power-on synchronizations.
 TEST(OamStress, OamStress) { expectPass("oam_stress/oam_stress.nes", Report::Memory); }
 
-// Bisqwit's and blargg's read-buffer test pack, on mapper 3 with four banks of CHR (its
-// header).
+// Bisqwit's and blargg's read-buffer test pack, on CNROM with four 8 KB banks of CHR ROM
+// (its header; bank_switch.s writes a bank's number through a ROM byte holding that
+// number, so the conflict's AND passes it). The board decodes nothing at $6000-$7FFF, so
+// the report the program writes there reaches no RAM on the console; a window observer
+// keeps it and the harness reads it from there (its readme, "Output at $6000").
 TEST(PpuReadBuffer, TestPpuReadBuffer) {
-  skipNeeding("ppu_read_buffer/test_ppu_read_buffer.nes",
-              "mapper 3 with four banks of CHR, which is not built");
+  std::optional<Bytes> image;
+  loadOrSkip("ppu_read_buffer/test_ppu_read_buffer.nes", image);
+  if (!image) return;
+  Nes machine(NesConfig{.rom = *image});
+  ReportWindow window;
+  machine.setObserver(&window);
+  const RomResult result = runUntilResult(machine, Report::Memory, kGuardFrames, window.bytes);
+  EXPECT_TRUE(result.reported) << "test_ppu_read_buffer.nes did not report within "
+                               << kGuardFrames << " frames\n--- text ---\n"
+                               << result.text << "\n------------";
+  if (!result.reported) return;
+  EXPECT_TRUE(result.passed) << "test_ppu_read_buffer.nes reports a failure after "
+                             << result.frames << " frames\n--- text ---\n"
+                             << result.text << "\n------------";
 }
