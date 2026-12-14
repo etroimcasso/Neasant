@@ -158,6 +158,18 @@ neasant_add_test(nes_mmc3_boards_test nes/mmc3_boards_test.cpp nes/rom_harness.c
 target_compile_definitions(nes_mmc3_boards_test PRIVATE
   NEASANT_NES_TEST_ROMS="${NEASANT_NES_TEST_ROMS}")
 
+# AxROM, mapper 7, on the pins: boardFor's acceptance of every shape and its refusals by
+# message, the register at power-on and under a write anywhere in $8000-$FFFF, the 32 KB
+# bank's bits for 32 to 256 KB of PRG ROM and bit 4 as the nametable page on the CIRAM
+# lines, the bus conflict's AND under submapper 2 and its absence under 0 and 1, the
+# AND over the bank in effect, the CHR RAM on the PPU pins, the PRG RAM window nobody's,
+# the arrangement answered from the register with the header's bit ignored, the IRQ
+# query, the library's shapes; on the machine a program switching banks and the page
+# through the register from every bank, the page reaching the nametables through the
+# data port, the open bus the undecoded window answers, a snapshot and a reset. The
+# authored-image helpers are the machine tests'.
+neasant_add_test(nes_axrom_test nes/axrom_test.cpp)
+
 # The machine around the core: construction from a config value and its refusals, one
 # CPU cycle a step with the reset sequence over the first seven, the master-cycle budget
 # and its overshoot, the bus decode over work RAM, the cartridge, open bus, the PPU's

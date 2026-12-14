@@ -233,6 +233,44 @@ Board mmc3For(const Cartridge& cartridge, std::span<const std::uint8_t> ramSeed)
   return Board{board};
 }
 
+// Mapper 7 and what AxROM can carry (NESdev wiki, "AxROM": the infobox, Board types,
+// Overview, Banks, Registers, Variants; "NES 2.0 submappers", 007).
+Board axromFor(const Cartridge& cartridge) {
+  // The PRG ROM: 32 KB banks up to 256 KB, the boards made carrying 64, 128 and 256 KB; a
+  // single 32 KB bank is the same latch and ROM with no register bit reaching the ROM.
+  const std::size_t prgRom = cartridge.prgRom.size();
+  if (prgRom < 32768 || prgRom > 262144 || (prgRom & (prgRom - 1)) != 0) {
+    throw std::invalid_argument(
+        "AxROM carries a power of two from 32 KB to 256 KB of PRG ROM in 32 KB banks; the "
+        "header declares " + std::to_string(prgRom) + " bytes");
+  }
+  if (cartridge.chrRamBytes != 8192 || !cartridge.chrRom.empty()) {
+    throw std::invalid_argument(
+        "AxROM carries 8 KB of CHR RAM and no CHR ROM; the header declares " +
+        chrDeclared(cartridge));
+  }
+  // The PRG RAM: none; the 8 KB an iNES header infers is carried in the cartridge and
+  // decoded by nothing.
+  const std::size_t prgRam = cartridge.prgRamBytes;
+  if (prgRam != 0 && prgRam != 8192) {
+    throw std::invalid_argument("AxROM carries no PRG RAM; the header declares " +
+                                std::to_string(prgRam) + " bytes");
+  }
+  // The register drives CIRAM A10, so any arrangement the cartridge names stands aside;
+  // only a layout the console's RAM cannot give is refused.
+  requireNoExtraNametables("AxROM", cartridge);
+  switch (cartridge.submapper) {
+    case 0:
+    case 1:
+    case 2:
+      break;
+    default:
+      throw std::invalid_argument("submapper " + std::to_string(cartridge.submapper) +
+                                  " is not one of mapper 7's");
+  }
+  return Board{Axrom{}};
+}
+
 // Mapper 118 and what TxSROM carries (NESdev wiki, "INES Mapper 118"; "TxROM", the board
 // table: TKSROM and TLSROM; "MMC3", Board wiring variants).
 Board txsromFor(const Cartridge& cartridge) {
@@ -393,6 +431,8 @@ Board boardFor(const Cartridge& cartridge, std::span<const std::uint8_t> ramSeed
       return cnromFor(cartridge);
     case 4:
       return mmc3For(cartridge, ramSeed);
+    case 7:
+      return axromFor(cartridge);
     case 118:
       return txsromFor(cartridge);
     case 119:
@@ -404,7 +444,7 @@ Board boardFor(const Cartridge& cartridge, std::span<const std::uint8_t> ramSeed
     default:
       throw std::invalid_argument("mapper " + std::to_string(cartridge.mapper) +
                                   " is not built; the boards built are 0 (NROM), 1 (MMC1), "
-                                  "2 (UxROM), 3 (CNROM), 4 (MMC3), 118 (TxSROM), "
+                                  "2 (UxROM), 3 (CNROM), 4 (MMC3), 7 (AxROM), 118 (TxSROM), "
                                   "119 (TQROM)");
   }
 }
