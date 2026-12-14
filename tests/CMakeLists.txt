@@ -170,6 +170,23 @@ target_compile_definitions(nes_mmc3_boards_test PRIVATE
 # authored-image helpers are the machine tests'.
 neasant_add_test(nes_axrom_test nes/axrom_test.cpp)
 
+# MMC2, mapper 9, and MMC4, mapper 10, on the pins: boardFor's acceptance of every shape
+# and its refusals by message, the registers at power-on and loaded from their ranges
+# with $8000-$9FFF reaching none, the switched PRG bank over the fixed banks with the
+# register's bits kept and the ROM wrapped, the four CHR registers selecting 4 KB banks
+# under the two latches, a read of a trigger address answering the old bank's byte and
+# then moving its latch, the MMC2's latch 0 on one address a bank and the MMC4's on the
+# whole range, an address alone, a write and a nametable address moving nothing, the
+# mirroring register on the CIRAM lines with the header's bit ignored, the PRG RAM
+# window nobody's on the MMC2 and decoded on the MMC4, the IRQ query, the library's
+# shapes; on the machine a program loading the registers and moving a latch through the
+# data port, the trigger tile drawn from the old bank and the tile after it from the new
+# on the MMC2's top row alone and on the MMC4's every row, a sprite's fetch moving
+# latch 1, the empty slots' fetches under 8x16 sprites moving it at a line's end, the
+# MMC4's save, a snapshot and a reset. The harness and the authored-image helpers are
+# the machine tests'.
+neasant_add_test(nes_mmc2_test nes/mmc2_test.cpp nes/rom_harness.cpp)
+
 # The machine around the core: construction from a config value and its refusals, one
 # CPU cycle a step with the reset sequence over the first seven, the master-cycle budget
 # and its overshoot, the bus decode over work RAM, the cartridge, open bus, the PPU's
