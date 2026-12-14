@@ -4,6 +4,7 @@
 
 #include <gtest/gtest.h>
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <string_view>
@@ -16,6 +17,7 @@
 // sample rate a held run tells its device, the pacing under each --vsync choice, the
 // window's size at a scale, rates as thousandths and as text, and a run's length in
 // master cycles. The command line: an image alone, every option read, --mute among them,
+// the six header overrides each read into its field with its edges and refusals,
 // the scale's two edges, the help, the built-in configuration and the user files'
 // directory each answered as soon as it is asked for, the help naming every option, each
 // refusal by its text and exit code, `--` ending the options, and the arguments read in
@@ -28,12 +30,15 @@ namespace {
 
 using neasant::consoleClock;
 using neasant::FrameDeadline;
+using neasant::Mirroring;
 using neasant::Region;
 using neasant::player::consoleFrameRate;
 using neasant::player::FramePace;
 using neasant::player::FrameRate;
 using neasant::player::helpText;
 using neasant::player::isRate;
+using neasant::player::kMaxMapper;
+using neasant::player::kMaxRamBytes;
 using neasant::player::kMaxScale;
 using neasant::player::kMaxSeconds;
 using neasant::player::locksTo;
@@ -238,11 +243,19 @@ TEST(PlayerCommandLine, AnImageAloneRunsWithTheDefaults) {
   EXPECT_EQ(options.scale, 3u);
   EXPECT_FALSE(options.quiet);
   EXPECT_FALSE(options.mute);
+  EXPECT_FALSE(options.mapper.has_value());
+  EXPECT_FALSE(options.submapper.has_value());
+  EXPECT_FALSE(options.prgRamBytes.has_value());
+  EXPECT_FALSE(options.chrRamBytes.has_value());
+  EXPECT_FALSE(options.mirroring.has_value());
+  EXPECT_FALSE(options.battery.has_value());
 }
 
 TEST(PlayerCommandLine, EveryOptionIsRead) {
   const RunOptions options = optionsOf({"--scale", "4", "--palette", "own.pal", "--config", "own.nespad", "--vsync",
-                                       "off", "--seconds", "10", "--mute", "--quiet", "game.nes"});
+                                       "off", "--seconds", "10", "--mute", "--quiet", "--mapper", "118",
+                                       "--submapper", "1", "--prg-ram", "1024", "--chr-ram", "0",
+                                       "--mirroring", "4", "--battery", "on", "game.nes"});
   EXPECT_EQ(options.image, "game.nes");
   EXPECT_EQ(options.palettePath, "own.pal");
   EXPECT_EQ(options.configPath, "own.nespad");
@@ -251,6 +264,12 @@ TEST(PlayerCommandLine, EveryOptionIsRead) {
   EXPECT_EQ(options.scale, 4u);
   EXPECT_TRUE(options.quiet);
   EXPECT_TRUE(options.mute);
+  EXPECT_EQ(options.mapper, std::uint16_t{118});
+  EXPECT_EQ(options.submapper, std::uint8_t{1});
+  EXPECT_EQ(options.prgRamBytes, std::size_t{1024});
+  EXPECT_EQ(options.chrRamBytes, std::size_t{0});
+  EXPECT_EQ(options.mirroring, Mirroring::FourScreen);
+  EXPECT_EQ(options.battery, true);
   EXPECT_EQ(optionsOf({"game.nes", "--vsync", "on"}).vsync, Vsync::On);
   EXPECT_EQ(optionsOf({"game.nes", "--vsync", "auto"}).vsync, Vsync::Auto);
   // The image may come anywhere among the options.
@@ -302,7 +321,9 @@ TEST(PlayerCommandLine, TheHelpNamesEveryOption) {
   EXPECT_EQ(help.rfind(usageText(kProgram), 0u), 0u) << "the help opens with the usage line";
   for (const std::string_view option :
        {"--scale N", "--palette <file>", "--config <file>", "--vsync on|off|auto", "--seconds N", "--mute", "--quiet",
-        "--default-config", "--user-files", "-h, --help", "\n  --  ", "(default 3)", "(default auto)"}) {
+        "--default-config", "--user-files", "-h, --help", "\n  --  ", "(default 3)", "(default auto)",
+        "--mapper N", "--submapper N", "--prg-ram BYTES", "--chr-ram BYTES", "--mirroring h|v|a|b|4",
+        "--battery on|off"}) {
     EXPECT_NE(help.find(option), std::string::npos) << option;
   }
 }
@@ -337,6 +358,18 @@ TEST(PlayerCommandLine, ARefusalSaysWhyThenTheUsageAndNamesHelp) {
       {{"game.nes", "--seconds", "1", "--seconds", "2"}, "--seconds is given twice"},
       {{"game.nes", "--quiet", "--quiet"}, "--quiet is given twice"},
       {{"game.nes", "--mute", "--mute"}, "--mute is given twice"},
+      {{"game.nes", "--mapper"}, "--mapper needs a value"},
+      {{"game.nes", "--submapper"}, "--submapper needs a value"},
+      {{"game.nes", "--prg-ram"}, "--prg-ram needs a value"},
+      {{"game.nes", "--chr-ram"}, "--chr-ram needs a value"},
+      {{"game.nes", "--mirroring"}, "--mirroring needs a value"},
+      {{"game.nes", "--battery"}, "--battery needs a value"},
+      {{"game.nes", "--mapper", "1", "--mapper", "2"}, "--mapper is given twice"},
+      {{"game.nes", "--submapper", "1", "--submapper", "2"}, "--submapper is given twice"},
+      {{"game.nes", "--prg-ram", "0", "--prg-ram", "8192"}, "--prg-ram is given twice"},
+      {{"game.nes", "--chr-ram", "0", "--chr-ram", "8192"}, "--chr-ram is given twice"},
+      {{"game.nes", "--mirroring", "h", "--mirroring", "v"}, "--mirroring is given twice"},
+      {{"game.nes", "--battery", "on", "--battery", "off"}, "--battery is given twice"},
   };
   for (const Case& c : cases) {
     const Refusal refusal = refusalOf(c.arguments);
@@ -362,6 +395,75 @@ TEST(PlayerCommandLine, TheArgumentsAreReadInOrder) {
   EXPECT_TRUE(std::holds_alternative<Request>(parse({"--help", "--scale", "x"})));
   EXPECT_EQ(refusalOf({"--bogus", "a.nes", "b.nes"}).text, refusalText("`--bogus` is not an option"));
   EXPECT_EQ(refusalOf({"game.nes", "--scale", "2", "--scale"}).text, refusalText("--scale is given twice"));
+}
+
+TEST(PlayerCommandLine, TheMapperSwitchReadsATwelveBitNumber) {
+  EXPECT_EQ(optionsOf({"game.nes", "--mapper", "0"}).mapper, std::uint16_t{0});
+  EXPECT_EQ(optionsOf({"game.nes", "--mapper", "4"}).mapper, std::uint16_t{4});
+  EXPECT_EQ(optionsOf({"game.nes", "--mapper", "4095"}).mapper, kMaxMapper);
+  for (const char* value : {"x", "-1", " 4", "4096"}) {
+    EXPECT_EQ(refusalOf({"game.nes", "--mapper", value}).text,
+              refusalText("--mapper needs a whole number from 0 to 4095"))
+        << value;
+  }
+}
+
+TEST(PlayerCommandLine, TheSubmapperSwitchReadsANibble) {
+  EXPECT_EQ(optionsOf({"game.nes", "--submapper", "0"}).submapper, std::uint8_t{0});
+  EXPECT_EQ(optionsOf({"game.nes", "--submapper", "1"}).submapper, std::uint8_t{1});
+  EXPECT_EQ(optionsOf({"game.nes", "--submapper", "15"}).submapper, std::uint8_t{15});
+  for (const char* value : {"16", "x"}) {
+    EXPECT_EQ(refusalOf({"game.nes", "--submapper", value}).text,
+              refusalText("--submapper needs a whole number from 0 to 15"))
+        << value;
+  }
+}
+
+TEST(PlayerCommandLine, ThePrgRamSwitchReadsBytes) {
+  EXPECT_EQ(optionsOf({"game.nes", "--prg-ram", "0"}).prgRamBytes, std::size_t{0});
+  EXPECT_EQ(optionsOf({"game.nes", "--prg-ram", "1024"}).prgRamBytes, std::size_t{1024});
+  EXPECT_EQ(optionsOf({"game.nes", "--prg-ram", "8192"}).prgRamBytes, std::size_t{8192});
+  EXPECT_EQ(optionsOf({"game.nes", "--prg-ram", "4194304"}).prgRamBytes, kMaxRamBytes);
+  for (const char* value : {"x", "8k", "4194305"}) {
+    EXPECT_EQ(refusalOf({"game.nes", "--prg-ram", value}).text,
+              refusalText("--prg-ram needs a whole number of bytes up to 4194304"))
+        << value;
+  }
+}
+
+TEST(PlayerCommandLine, TheChrRamSwitchReadsBytes) {
+  EXPECT_EQ(optionsOf({"game.nes", "--chr-ram", "0"}).chrRamBytes, std::size_t{0});
+  EXPECT_EQ(optionsOf({"game.nes", "--chr-ram", "1024"}).chrRamBytes, std::size_t{1024});
+  EXPECT_EQ(optionsOf({"game.nes", "--chr-ram", "8192"}).chrRamBytes, std::size_t{8192});
+  EXPECT_EQ(optionsOf({"game.nes", "--chr-ram", "4194304"}).chrRamBytes, kMaxRamBytes);
+  for (const char* value : {"x", "8k", "4194305"}) {
+    EXPECT_EQ(refusalOf({"game.nes", "--chr-ram", value}).text,
+              refusalText("--chr-ram needs a whole number of bytes up to 4194304"))
+        << value;
+  }
+}
+
+TEST(PlayerCommandLine, TheMirroringSwitchNamesTheFiveArrangements) {
+  EXPECT_EQ(optionsOf({"game.nes", "--mirroring", "h"}).mirroring, Mirroring::Horizontal);
+  EXPECT_EQ(optionsOf({"game.nes", "--mirroring", "v"}).mirroring, Mirroring::Vertical);
+  EXPECT_EQ(optionsOf({"game.nes", "--mirroring", "a"}).mirroring, Mirroring::SingleScreenLower);
+  EXPECT_EQ(optionsOf({"game.nes", "--mirroring", "b"}).mirroring, Mirroring::SingleScreenUpper);
+  EXPECT_EQ(optionsOf({"game.nes", "--mirroring", "4"}).mirroring, Mirroring::FourScreen);
+  for (const char* value : {"H", "horizontal", "o", "2"}) {
+    EXPECT_EQ(refusalOf({"game.nes", "--mirroring", value}).text,
+              refusalText("--mirroring is h, v, a, b or 4, not `" + std::string(value) + "`"))
+        << value;
+  }
+}
+
+TEST(PlayerCommandLine, TheBatterySwitchIsOnOrOff) {
+  EXPECT_EQ(optionsOf({"game.nes", "--battery", "on"}).battery, true);
+  EXPECT_EQ(optionsOf({"game.nes", "--battery", "off"}).battery, false);
+  for (const char* value : {"yes", "On"}) {
+    EXPECT_EQ(refusalOf({"game.nes", "--battery", value}).text,
+              refusalText("--battery is on or off, not `" + std::string(value) + "`"))
+        << value;
+  }
 }
 
 }  // namespace

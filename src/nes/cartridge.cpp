@@ -160,6 +160,11 @@ Cartridge makeCartridge(std::span<const std::uint8_t> image, const CartridgeOver
       overrides.prgRamBytes.value_or(header.prgRamBytes + header.prgNvramBytes);
   cartridge.chrRamBytes =
       overrides.chrRamBytes.value_or(header.chrRamBytes + header.chrNvramBytes);
+  // NESdev wiki, "INES Mapper 119", Hardware: both TQROM games carry 8 KB of CHR RAM beside
+  // the ROM, which an iNES header cannot declare; a NES 2.0 header declares its own.
+  if (header.format == HeaderFormat::Ines && cartridge.mapper == 119 && !overrides.chrRamBytes) {
+    cartridge.chrRamBytes = 8192;
+  }
   cartridge.battery = overrides.battery.value_or(header.battery);
   return cartridge;
 }

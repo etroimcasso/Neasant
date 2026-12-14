@@ -33,14 +33,19 @@ enum class HeaderFormat : std::uint8_t { Ines, Nes2 };
 // the lower or the upper, on a board whose register selects it; the MMC1 page calls them
 // screen A and screen B and AxROM's page selects them by one bit (NESdev wiki,
 // "Mirroring", Single-Screen). A header cannot name it. Four-screen is a board with its
-// own nametable RAM, which answers instead of the console's. A header's two layout bits
-// name horizontal and vertical, and a board or a host's override names the others.
+// own nametable RAM, which answers instead of the console's. `Other` is an arrangement
+// none of the four names: a board that selects each nametable's kilobyte by a register of
+// its own answers it (TxSROM), and the diagonal and L-shaped wirings the page lists
+// would. A header never names it, and boardFor refuses a cartridge whose override does
+// (NESdev wiki, "Mirroring", Other). A header's two layout bits name horizontal and
+// vertical, and a board or a host's override names the others.
 enum class Mirroring : std::uint8_t {
   Horizontal,
   Vertical,
   SingleScreenLower,
   SingleScreenUpper,
-  FourScreen
+  FourScreen,
+  Other
 };
 
 // The console an image is for (NESdev wiki, "NES 2.0", byte 7; "iNES", Flags 7).
@@ -129,7 +134,9 @@ struct Cartridge {
 // Builds a cartridge from an image. Throws std::invalid_argument, naming what is
 // supported instead, for an image too short to hold a header or without one, a trainer,
 // a console other than the NES and Famicom, or an image shorter than the sizes its header
-// declares. Bytes after the CHR area are not part of the cartridge.
+// declares. Bytes after the CHR area are not part of the cartridge. An iNES header cannot
+// declare CHR RAM beside CHR ROM, so on mapper 119 the cartridge carries the 8 KB its
+// board has unless the overrides name a size.
 [[nodiscard]] Cartridge makeCartridge(std::span<const std::uint8_t> image,
                                       const CartridgeOverrides& overrides = {});
 

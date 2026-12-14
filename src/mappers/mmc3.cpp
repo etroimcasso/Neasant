@@ -48,25 +48,90 @@ std::size_t prgBank(const Mmc3& board, const Cartridge& cartridge, std::size_t a
   return bank & boards::bankMask(banks);
 }
 
-// The offset into the CHR a pattern-table address reaches (NESdev wiki, "MMC3", CHR Banks,
-// the table): the 1 KB slot is address bits 12-10, its bit 2 inverted while bit 7 of the
-// bank select is set; slots 0 and 1 read R0's pair, the odd slot the bank above the even,
-// slots 2 and 3 R1's pair, and slots 4-7 R2-R5. A bank past the CHR's end repeats an
-// earlier one ("Mirroring", Memory Mirroring).
-std::size_t chrOffset(const Mmc3& board, const Cartridge& cartridge, std::size_t address) noexcept {
+// Whether the cartridge carries four-screen nametable RAM: a mirroring of FourScreen, or
+// the header's bit 3 of byte 6 with no mirroring named over it (NESdev wiki, "MMC3",
+// Nametable arrangement: "identified through bit 3 of byte $06").
+bool fourScreen(const Cartridge& cartridge) noexcept {
+  return cartridge.mirroring == Mirroring::FourScreen || cartridge.alternativeNametables;
+}
+
+// The CHR bank register's value for an address (NESdev wiki, "MMC3", CHR Banks, the table):
+// the 1 KB slot is address bits 12-10, its bit 2 inverted while bit 7 of the bank select is
+// set; slots 0 and 1 read R0's pair, the odd slot the bank above the even, slots 2 and 3
+// R1's pair, and slots 4-7 R2-R5. Address bit 13 is ignored, so a nametable address reaches
+// the register of the pattern-table slot below it ("INES Mapper 118", Registers: the CHR bank
+// circuit "ignores A13").
+std::uint8_t chrRegister(const Mmc3& board, std::size_t address) noexcept {
   std::size_t slot = (address >> 10) & 7u;
   if ((board.bankSelect & 0x80u) != 0) slot ^= 4u;
-  const std::size_t bank =
-      slot < 4 ? static_cast<std::size_t>(board.banks[slot >> 1]) | (slot & 1u)
-               : static_cast<std::size_t>(board.banks[slot - 2]);
+  return slot < 4 ? static_cast<std::uint8_t>(board.banks[slot >> 1] | (slot & 1u))
+                  : board.banks[slot - 2];
+}
+
+// The offset into the CHR a pattern-table address reaches: the register's bank, masked to
+// the CHR's bank count, in 1 KB units (NESdev wiki, "MMC3", CHR Banks). A bank past the
+// CHR's end repeats an earlier one ("Mirroring", Memory Mirroring).
+std::size_t chrOffset(const Mmc3& board, const Cartridge& cartridge, std::size_t address) noexcept {
+  const std::size_t bank = chrRegister(board, address);
   return (bank & boards::bankMask(chrBankCount(cartridge))) * 1024 + (address & 0x3FFu);
+}
+
+// A pattern-table access on TQROM (NESdev wiki, "INES Mapper 119", Bank data and Hardware;
+// "TxROM", the last page): with bit 6 of the register set the access reaches the 8 KB of
+// CHR RAM at the register's bits 2-0, a read driving the byte and a write landing; with it
+// clear the ROM, whose bank is bits 5-0 with bit 7 as the next line above them, masked to
+// the ROM's bank count, a read driving the byte and a write changing nothing. On a 64 KB ROM
+// bit 7 reaches no line; on a 128 KB ROM it selects the upper half (the page: a 128 KiB ROM
+// "between banks 0-63 and banks 128-191").
+void accessTqromChr(const Mmc3& board, const Cartridge& cartridge, PpuPins& pins,
+                    std::span<std::uint8_t> chrRam, std::size_t address) noexcept {
+  const std::uint8_t value = chrRegister(board, address);
+  const std::size_t low = address & 0x3FFu;
+  if ((value & 0x40u) != 0) {
+    std::uint8_t& byte = chrRam[static_cast<std::size_t>(value & 0x07u) * 1024 + low];
+    if (pins.write) {
+      byte = pins.data;
+    } else if (pins.read) {
+      pins.data = byte;
+    }
+    return;
+  }
+  const std::size_t bank =
+      static_cast<std::size_t>(value & 0x3Fu) | static_cast<std::size_t>(value & 0x80u) >> 1;
+  const std::size_t banks = cartridge.chrRom.size() / 1024;
+  if (pins.read) pins.data = cartridge.chrRom[(bank & boards::bankMask(banks)) * 1024 + low];
+}
+
+// The MMC6's kilobyte at $7000-$7FFF (NESdev wiki, "MMC6", Banks, PRG RAM protect and
+// Hardware): decoded while bit 5 of the bank select is set and either half's read enable
+// is; the half is address bit 9 and repeats through the window, the byte the half's 512
+// plus the address's low nine bits. A half with its read enable clear reads zero; a write
+// lands where the half's read and write enables are both set. $6000-$6FFF is nobody's.
+bool accessMmc6Ram(const Mmc3& board, CpuPins& pins, std::span<std::uint8_t> prgRam) noexcept {
+  const auto address = static_cast<std::size_t>(pins.address);
+  if (address < 0x7000 || (board.bankSelect & 0x20u) == 0 ||
+      (board.prgRamProtect & 0xA0u) == 0) {
+    return false;
+  }
+  const bool upper = (address & 0x200u) != 0;
+  const bool readable = (board.prgRamProtect & (upper ? 0x80u : 0x20u)) != 0;
+  const bool writable = readable && (board.prgRamProtect & (upper ? 0x40u : 0x10u)) != 0;
+  std::uint8_t& byte = prgRam[(upper ? 512u : 0u) + (address & 0x1FFu)];
+  if (pins.write) {
+    if (writable) byte = pins.data;
+  } else {
+    pins.data = readable ? byte : std::uint8_t{0};
+  }
+  return true;
 }
 
 // One clock of the scanline counter (NESdev wiki, "MMC3", IRQ Specifics, Counter
 // operation: "If the IRQ counter is zero and IRQs are enabled ($E001), an IRQ is
 // triggered. The 'alternate revision' checks the IRQ counter transition 1→0, whether from
 // decrementing or reloading"; the two behaviours at a reload of $00; "NES 2.0
-// submappers", 004: submapper 4 the MMC3A and NEC chips). A counter at zero, or a set
+// submappers", 004: submapper 4 the MMC3A and NEC chips). The MMC6, submapper 1, counts as
+// the alternate revision does ("MMC3", IRQ Specifics: "single IRQ on reload value $00";
+// blargg's mmc3_test, 6-MMC6.s: "Tests MMC6-specific behavior"). A counter at zero, or a set
 // reload flag, loads the latch; anything else counts down. A clock that finds the flag set
 // clears it and blocks it until the next clock (IRQ Specifics: the flag "cannot be set
 // again until the next clock").
@@ -79,7 +144,7 @@ void clockCounter(Mmc3& board, const Cartridge& cartridge) noexcept {
   }
   board.irqReloadBlocked = board.irqReload;
   board.irqReload = false;
-  const bool alternate = cartridge.submapper == 4;
+  const bool alternate = cartridge.submapper == 4 || cartridge.submapper == 1;
   if (board.irqEnabled && board.irqCounter == 0 && !(alternate && before == 0)) {
     board.irqFlag = true;
   }
@@ -89,13 +154,18 @@ void clockCounter(Mmc3& board, const Cartridge& cartridge) noexcept {
 // (NESdev wiki, "MMC3", Registers: "even addresses select the low register and odd
 // addresses the high register"). The infobox has no bus conflicts, so the data lines are
 // taken whole.
-void writeRegister(Mmc3& board, std::size_t address, std::uint8_t value) noexcept {
+void writeRegister(Mmc3& board, const Cartridge& cartridge, std::size_t address,
+                   std::uint8_t value) noexcept {
   const bool odd = (address & 1u) != 0;
+  // NESdev wiki, "MMC6", Hardware: "When PRG RAM is disabled via $8000, the mapper
+  // continuously sets $A001 to $00, and so all writes to $A001 are ignored".
+  const bool mmc6 = cartridge.submapper == 1;
   switch ((address >> 13) & 3u) {
     case 0:
       if (!odd) {
         // Bank select.
         board.bankSelect = value;
+        if (mmc6 && (value & 0x20u) == 0) board.prgRamProtect = 0;
         break;
       }
       // Bank data: "R6 and R7 will ignore the top two bits, as the MMC3 has only 6 PRG ROM
@@ -118,9 +188,12 @@ void writeRegister(Mmc3& board, std::size_t address, std::uint8_t value) noexcep
       if (!odd) {
         // Nametable arrangement, bit 0.
         board.nametable = static_cast<std::uint8_t>(value & 0x01u);
-      } else {
+      } else if (!mmc6) {
         // PRG RAM protect, bits 7 and 6.
         board.prgRamProtect = static_cast<std::uint8_t>(value & 0xC0u);
+      } else if ((board.bankSelect & 0x20u) != 0) {
+        // The MMC6's protect register, bits 7-4 ("MMC6", PRG RAM protect).
+        board.prgRamProtect = static_cast<std::uint8_t>(value & 0xF0u);
       }
       break;
     case 2:
@@ -159,13 +232,16 @@ bool cpuCycle(Mmc3& board, const Cartridge& cartridge, CpuPins& pins,
   if (pins.romSelect()) {
     if (pins.write) {
       // A write to the ROM changes nothing in it.
-      writeRegister(board, address, pins.data);
+      writeRegister(board, cartridge, address, pins.data);
     } else {
       pins.data =
           cartridge.prgRom[prgBank(board, cartridge, address) * 8192 + (address & 0x1FFFu)];
     }
     return true;
   }
+  // NESdev wiki, "TxROM", the board table: TQROM carries no PRG RAM.
+  if (cartridge.mapper == 119) return false;
+  if (cartridge.submapper == 1) return accessMmc6Ram(board, pins, prgRam);
   // NESdev wiki, "MMC3", Banks: 8 KB of PRG RAM at $6000-$7FFF; PRG RAM protect: bit 7
   // enables the chip, a disabled window reading open bus, and bit 6 denies writes.
   if (address >= 0x6000 && !prgRam.empty() && (board.prgRamProtect & 0x80u) != 0) {
@@ -188,15 +264,61 @@ bool ppuAccess(Mmc3& board, const Cartridge& cartridge, PpuPins& pins,
   }
   if (!a12 && board.ppuA12) board.a12LowCycles = 0;
   board.ppuA12 = a12;
-  // NESdev wiki, "MMC3", Nametable arrangement.
-  boards::driveCiram(pins, mirroring(board, cartridge));
-  if (address >= 0x2000) return false;
+  const bool nametables = address >= 0x2000;
+  if (fourScreen(cartridge)) {
+    // NESdev wiki, "TxROM", Various notes: "The 2 KB VRAM inside of the console is always
+    // disabled, and the CIRAM A10 pin of the MMC3 doesn't go to anything"; "only 4 KB is
+    // actually used", so $3000-$3EFF repeats $2000-$2EFF.
+    pins.ciramEnable = false;
+    pins.ciramA10 = false;
+    if (nametables) {
+      std::uint8_t& byte = board.fourScreenRam[address & 0xFFFu];
+      if (pins.write) {
+        byte = pins.data;
+      } else if (pins.read) {
+        pins.data = byte;
+      }
+      return true;
+    }
+  } else if (cartridge.mapper == 118) {
+    // NESdev wiki, "INES Mapper 118", Registers: "The CHR A17 line connects directly to
+    // CIRAM A10 line instead of MMC3's CIRAM A10 output".
+    pins.ciramEnable = nametables;
+    pins.ciramA10 = (chrRegister(board, address) & 0x80u) != 0;
+    if (nametables) return false;
+  } else {
+    // NESdev wiki, "MMC3", Nametable arrangement.
+    boards::driveCiram(pins, mirroring(board, cartridge));
+    if (nametables) return false;
+  }
   // NESdev wiki, "MMC3", Banks: eight 1 KB CHR windows. A write to CHR ROM changes nothing.
-  boards::accessChr(cartridge, pins, chrRam, chrOffset(board, cartridge, address));
+  if (cartridge.mapper == 119) {
+    accessTqromChr(board, cartridge, pins, chrRam, address);
+  } else {
+    boards::accessChr(cartridge, pins, chrRam, chrOffset(board, cartridge, address));
+  }
   return true;
 }
 
 Mirroring mirroring(const Mmc3& board, const Cartridge& cartridge) noexcept {
+  if (fourScreen(cartridge)) return Mirroring::FourScreen;
+  if (cartridge.mapper == 118) {
+    // NESdev wiki, "INES Mapper 118", Registers; "Mirroring", Single-Screen and Other: the
+    // kilobyte each of $2000, $2400, $2800 and $2C00 reaches, read as an arrangement.
+    const auto upper = [&](std::size_t address) {
+      return (chrRegister(board, address) & 0x80u) != 0;
+    };
+    const bool a = upper(0x2000);
+    const bool b = upper(0x2400);
+    const bool c = upper(0x2800);
+    const bool d = upper(0x2C00);
+    if (a == b && b == c && c == d) {
+      return a ? Mirroring::SingleScreenUpper : Mirroring::SingleScreenLower;
+    }
+    if (a == b && c == d) return Mirroring::Horizontal;
+    if (a == c && b == d) return Mirroring::Vertical;
+    return Mirroring::Other;
+  }
   // NESdev wiki, "NES 2.0 submappers", 004: submapper 2 has hard-wired mirroring, the
   // TEROM and TFROM solder pads ("TxROM", Solder pad config); "MMC3", Nametable
   // arrangement: "0: horizontal (A10); 1: vertical (A11)".

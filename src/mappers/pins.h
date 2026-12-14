@@ -20,6 +20,8 @@ namespace neasant::boards {
 // single-screen value and high under the upper. Under four-screen the console's RAM
 // is not reached: the board carries its own (NESdev wiki, "Cartridge connector",
 // Signal descriptions; "Mirroring", Horizontal, Vertical, Single-Screen and 4-Screen).
+// `Other` is answered by a board that drives the lines itself and is never passed here;
+// the switch takes it with the lower single screen.
 inline void driveCiram(PpuPins& pins, Mirroring arrangement) noexcept {
   const auto address = static_cast<std::size_t>(pins.address);
   pins.ciramEnable = (address & 0x2000) != 0;
@@ -31,6 +33,7 @@ inline void driveCiram(PpuPins& pins, Mirroring arrangement) noexcept {
       pins.ciramA10 = (address & 0x0400) != 0;
       break;
     case Mirroring::SingleScreenLower:
+    case Mirroring::Other:
       pins.ciramA10 = false;
       break;
     case Mirroring::SingleScreenUpper:

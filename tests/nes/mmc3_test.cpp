@@ -349,16 +349,6 @@ TEST(Mmc3Board, BoardForRefusals) {
                                        {.prgRamBytes = std::size_t{4096}})),
             prgRam + "4096 bytes");
 
-  const std::string fourScreen = "MMC3's four-screen boards (TR1ROM and TVROM) are not built";
-  EXPECT_EQ(boardRefusal(cartridgeFrom(inesHeader({.prgUnits = 8,
-                                                   .chrUnits = 8,
-                                                   .mapper = 4,
-                                                   .alternativeNametables = true}),
-                                       8 * kUnit, 8 * kChrUnit)),
-            fourScreen);
-  EXPECT_EQ(boardRefusal(cartridgeFrom(mmc3Header(8, 16), 8 * kUnit, 16 * kChrUnit,
-                                       {.mirroring = Mirroring::FourScreen})),
-            fourScreen);
   const std::string singleScreen =
       "MMC3 has no single-screen wiring; its nametable register selects the two arrangements";
   EXPECT_EQ(boardRefusal(cartridgeFrom(mmc3Header(8, 16), 8 * kUnit, 16 * kChrUnit,
@@ -368,12 +358,6 @@ TEST(Mmc3Board, BoardForRefusals) {
                                        {.mirroring = Mirroring::SingleScreenUpper})),
             singleScreen);
 
-  const std::string mmc6 = "submapper 1 of mapper 4 is the MMC6, which is not built";
-  EXPECT_EQ(boardRefusal(cartridgeFrom(mmc3Nes2Header(8, 16, 1), 8 * kUnit, 16 * kChrUnit)),
-            mmc6);
-  EXPECT_EQ(boardRefusal(cartridgeFrom(mmc3Header(8, 16), 8 * kUnit, 16 * kChrUnit,
-                                       {.submapper = std::uint8_t{1}})),
-            mmc6);
   EXPECT_EQ(boardRefusal(cartridgeFrom(mmc3Nes2Header(8, 16, 3), 8 * kUnit, 16 * kChrUnit)),
             "submapper 3 of mapper 4 is Acclaim's MC-ACC, which is not built");
   EXPECT_EQ(boardRefusal(cartridgeFrom(mmc3Nes2Header(8, 16, 5), 8 * kUnit, 16 * kChrUnit)),

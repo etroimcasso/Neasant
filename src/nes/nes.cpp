@@ -148,7 +148,7 @@ Nes::Nes(NesConfig config)
                                                              .prgRamBytes = config.prgRamBytes,
                                                              .chrRamBytes = config.chrRamBytes,
                                                              .battery = config.battery});
-  state_.board = boardFor(cartridge_);
+  state_.board = boardFor(cartridge_, config.ramSeed);
   state_.prgRam.resize(cartridge_.prgRamBytes);
   state_.chrRam.resize(cartridge_.chrRamBytes);
   fillFromSeed(state_.ram, config.ramSeed);

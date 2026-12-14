@@ -119,23 +119,43 @@ target_compile_definitions(nes_mmc1_test PRIVATE
 neasant_add_test(nes_cnrom_test nes/cnrom_test.cpp)
 
 # MMC3, mapper 4, on the pins: boardFor's acceptance of every shape and its refusals by
-# message, the MMC6, MC-ACC and T9552 submappers and the four-screen boards refused by
-# name, the bank select and bank data ports loading each register with the bits it keeps,
-# the two PRG windows swapped by the mode bit over the two fixed banks, the CHR halves
-# swapped by the inversion bit over ROM and over RAM, the PRG RAM window under the protect
-# register's enable and write-protection bits, the CIRAM lines following the nametable
-# register and the pad under submapper 2, the A12 filter counting CPU cycles low on the
-# pins, the counter reloading, counting down and raising the output under both revisions,
-# the reload flag's block after a reload, the output held until acknowledged; on the
-# machine a program banking through the windows, the interrupt reaching the CPU through
-# $2006, the counter clocked once a line by the sprite fetches, a snapshot and a reset
-# keeping the pending interrupt; and blargg's eighteen MMC3 programs, each under the
-# submapper its revision names, the memory reports caught on the bus and the 2005 suite's
-# read from the screen, with two run under the other revision for the failure they report.
-# NEASANT_NES_TEST_ROMS and NEASANT_REQUIRE_NES_TEST_ROMS as the CPU programs' test takes
-# them. The harness and the authored-image helpers are the machine tests'.
+# message, the MC-ACC and T9552 submappers refused by name, the bank select and bank data
+# ports loading each register with the bits it keeps, the two PRG windows swapped by the
+# mode bit over the two fixed banks, the CHR halves swapped by the inversion bit over ROM
+# and over RAM, the PRG RAM window under the protect register's enable and
+# write-protection bits, the CIRAM lines following the nametable register and the pad
+# under submapper 2, the A12 filter counting CPU cycles low on the pins, the counter
+# reloading, counting down and raising the output under both revisions, the reload flag's
+# block after a reload, the output held until acknowledged; on the machine a program
+# banking through the windows, the interrupt reaching the CPU through $2006, the counter
+# clocked once a line by the sprite fetches, a snapshot and a reset keeping the pending
+# interrupt; and blargg's eighteen MMC3 programs, each under the submapper its revision
+# names, the memory reports caught on the bus and the 2005 suite's read from the screen,
+# with two run under the other revision for the failure they report. NEASANT_NES_TEST_ROMS
+# and NEASANT_REQUIRE_NES_TEST_ROMS as the CPU programs' test takes them. The harness and
+# the authored-image helpers are the machine tests'.
 neasant_add_test(nes_mmc3_test nes/mmc3_test.cpp nes/rom_harness.cpp)
 target_compile_definitions(nes_mmc3_test PRIVATE
+  NEASANT_NES_TEST_ROMS="${NEASANT_NES_TEST_ROMS}")
+
+# The MMC3's wirings on the pins and on the machine: TxSROM, mapper 118, bit 7 of each
+# CHR bank register driving CIRAM A10 for the nametable in its slot with the register at
+# $A000 bypassed and the arrangement named from the four slots; TQROM, mapper 119, bit 6
+# of each register selecting the 8 KB of CHR RAM over the ROM for its slot and the
+# parser carrying that RAM for an iNES header; the four-screen boards answering every
+# nametable from the board's own 4 KB, seeded with every RAM and carried in the value;
+# the MMC6 under submapper 1, its kilobyte at $7000-$7FFF enabled by bit 5 of the bank
+# select and gated in two halves by the protect register's four bits, its counter the
+# alternate revision's, with blargg's 6-MMC6 program passing under it; boardFor's
+# acceptance of each shape and its refusals by message, the mapper-255 message naming
+# the two new mappers, and a mirroring of Other refused on every board; on the machine a
+# program reaching four nametables, TxSROM's nametables following the bank registers,
+# TQROM's RAM taking the data port's writes, an MMC6 cartridge's save in its kilobyte,
+# and the config's overrides building each wiring as the player's switches do.
+# NEASANT_NES_TEST_ROMS and NEASANT_REQUIRE_NES_TEST_ROMS as the CPU programs' test takes
+# them. The harness and the authored-image helpers are the machine tests'.
+neasant_add_test(nes_mmc3_boards_test nes/mmc3_boards_test.cpp nes/rom_harness.cpp)
+target_compile_definitions(nes_mmc3_boards_test PRIVATE
   NEASANT_NES_TEST_ROMS="${NEASANT_NES_TEST_ROMS}")
 
 # The machine around the core: construction from a config value and its refusals, one
@@ -367,8 +387,9 @@ target_compile_definitions(picture_test PRIVATE
 # hundred of the console's, the frames' deadlines against the machine's own, the sample
 # rate a held run tells its device, the pacing under each --vsync choice, the window's
 # size, a rate as text and a run's length in master cycles; and the command line, every
-# option read, the help, and each refusal by its text and exit code. Nothing here opens a
-# window or a device, so every case runs on a runner with no display.
+# option read, the six header overrides among them, the help, and each refusal by its text
+# and exit code. Nothing here opens a window or a device, so every case runs on a runner
+# with no display.
 neasant_add_test(player_display_test tools/player_display_test.cpp)
 target_link_libraries(player_display_test PRIVATE neasant_player)
 

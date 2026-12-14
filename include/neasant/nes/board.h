@@ -23,8 +23,11 @@ using Board = std::variant<Nrom, Mmc1, Uxrom, Cnrom, Mmc3>;
 
 // The board a cartridge's mapper number names, ready to answer. Throws
 // std::invalid_argument for a mapper that is not built, and for a cartridge whose sizes
-// or layout the named board does not have, naming what it does have.
-[[nodiscard]] Board boardFor(const Cartridge& cartridge);
+// or layout the named board does not have, naming what it does have. `ramSeed` fills the
+// RAM a board carries of its own, the four-screen boards' nametable RAM, as the machine
+// fills every RAM from it: repeated from its start, an empty seed filling with $00.
+[[nodiscard]] Board boardFor(const Cartridge& cartridge,
+                             std::span<const std::uint8_t> ramSeed = {});
 
 // One CPU cycle on the pins, dispatched to the board held. True when the board decoded
 // the address; false leaves the console's bus as it was.

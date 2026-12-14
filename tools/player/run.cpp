@@ -239,7 +239,13 @@ std::optional<Refusal> Run::prepare() {
     }
   }
   try {
-    machine_.emplace(NesConfig{.rom = rom_});
+    machine_.emplace(NesConfig{.rom = rom_,
+                               .mapper = options_.mapper,
+                               .submapper = options_.submapper,
+                               .mirroring = options_.mirroring,
+                               .prgRamBytes = options_.prgRamBytes,
+                               .chrRamBytes = options_.chrRamBytes,
+                               .battery = options_.battery});
   } catch (const std::invalid_argument& refused) {
     return refusal("cannot run " + options_.image + ": " + refused.what());
   }

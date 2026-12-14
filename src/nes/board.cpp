@@ -134,18 +134,44 @@ Board cnromFor(const Cartridge& cartridge) {
   return Board{Cnrom{}};
 }
 
-// Mapper 4 and what the MMC3's boards can carry (NESdev wiki, "MMC3": the infobox, Banks,
-// Bank data, iNES Mapper 004 and MMC6; "TxROM", the board table; "NES 2.0 submappers",
-// 004).
-Board mmc3For(const Cartridge& cartridge) {
-  // The PRG ROM: 8 KB banks behind six address lines, up to 512 KB; the two fixed windows
-  // are the ROM's last two banks whatever their count, so two banks are enough.
+// Fills a board's own RAM from the seed as the machine fills every RAM: repeated from its
+// start, an empty seed filling with $00.
+void fillFromSeed(std::span<std::uint8_t> ram, std::span<const std::uint8_t> seed) noexcept {
+  for (std::size_t i = 0; i < ram.size(); ++i) {
+    ram[i] = seed.empty() ? std::uint8_t{0} : seed[i % seed.size()];
+  }
+}
+
+// Whether a cartridge names four-screen nametable RAM: the mirroring, or the header's bit
+// with no mirroring named over it (NESdev wiki, "MMC3", Nametable arrangement).
+bool namesFourScreen(const Cartridge& cartridge) noexcept {
+  return cartridge.mirroring == Mirroring::FourScreen || cartridge.alternativeNametables;
+}
+
+// Whether a cartridge names a single screen, which a board's register selects.
+bool namesSingleScreen(const Cartridge& cartridge) noexcept {
+  return cartridge.mirroring == Mirroring::SingleScreenLower ||
+         cartridge.mirroring == Mirroring::SingleScreenUpper;
+}
+
+// Refuses a PRG ROM the MMC3 cannot bank: 8 KB banks behind six address lines, up to
+// 512 KB; the two fixed windows are the ROM's last two banks whatever their count, so two
+// banks are enough (NESdev wiki, "MMC3", Banks and Bank data).
+void requireMmc3PrgRom(const char* board, const Cartridge& cartridge) {
   const std::size_t prgRom = cartridge.prgRom.size();
   if (prgRom < 16384 || prgRom > 524288 || (prgRom & (prgRom - 1)) != 0) {
     throw std::invalid_argument(
-        "MMC3 carries a power of two from 16 KB to 512 KB of PRG ROM in 8 KB banks; the "
-        "header declares " + std::to_string(prgRom) + " bytes");
+        std::string(board) +
+        " carries a power of two from 16 KB to 512 KB of PRG ROM in 8 KB banks; the header "
+        "declares " + std::to_string(prgRom) + " bytes");
   }
+}
+
+// Mapper 4 and what the MMC3's and the MMC6's boards can carry (NESdev wiki, "MMC3": the
+// infobox, Banks, Bank data, iNES Mapper 004 and MMC6; "MMC6", the infobox and Banks;
+// "TxROM", the board table and Various notes; "NES 2.0 submappers", 004).
+Board mmc3For(const Cartridge& cartridge, std::span<const std::uint8_t> ramSeed) {
+  requireMmc3PrgRom("MMC3", cartridge);
   // The CHR: 8 to 256 KB of ROM, or 8 KB of RAM on TGROM and TNROM.
   const std::size_t chrRom = cartridge.chrRom.size();
   const std::size_t chrRam = cartridge.chrRamBytes;
@@ -156,28 +182,42 @@ Board mmc3For(const Cartridge& cartridge) {
     throw std::invalid_argument("MMC3 carries 8 to 256 KB of CHR ROM, or 8 KB of CHR RAM, in "
                                 "1 KB banks; the header declares " + chrDeclared(cartridge));
   }
-  // The PRG RAM: the 8 KB the protect register enables, or none.
+  // The PRG RAM: under submapper 1 the MMC6's kilobyte, or the 8 KB an iNES header infers
+  // with the submapper named over it, of which the first kilobyte is decoded; otherwise the
+  // 8 KB the protect register enables, or none.
   const std::size_t prgRam = cartridge.prgRamBytes;
-  if (prgRam != 0 && prgRam != 8192) {
+  if (cartridge.submapper == 1) {
+    if (prgRam != 1024 && prgRam != 8192) {
+      throw std::invalid_argument(
+          "the MMC6 carries 1 KB of PRG RAM inside the chip, or the 8 KB an iNES header "
+          "infers; the header declares " + std::to_string(prgRam) + " bytes");
+    }
+  } else if (prgRam != 0 && prgRam != 8192) {
     throw std::invalid_argument("MMC3 carries 8 KB of PRG RAM or none; the header declares " +
                                 std::to_string(prgRam) + " bytes");
   }
-  // The nametable register drives CIRAM A10, so horizontal and vertical stand aside.
-  if (cartridge.mirroring == Mirroring::FourScreen || cartridge.alternativeNametables) {
-    throw std::invalid_argument("MMC3's four-screen boards (TR1ROM and TVROM) are not built");
+  // The nametables: the register drives CIRAM A10, so horizontal and vertical stand aside;
+  // four-screen RAM is on the TR1ROM and TVROM boards, which neither the MMC6's board nor
+  // the solder-pad boards are.
+  if (namesFourScreen(cartridge)) {
+    if (cartridge.submapper == 1) {
+      throw std::invalid_argument("the MMC6's board (HKROM) has no four-screen RAM");
+    }
+    if (cartridge.submapper == 2) {
+      throw std::invalid_argument("submapper 2 of mapper 4 is a board with solder pads "
+                                  "(TEROM, TFROM), which has no four-screen RAM");
+    }
   }
-  if (cartridge.mirroring == Mirroring::SingleScreenLower ||
-      cartridge.mirroring == Mirroring::SingleScreenUpper) {
+  if (namesSingleScreen(cartridge)) {
     throw std::invalid_argument("MMC3 has no single-screen wiring; its nametable register "
                                 "selects the two arrangements");
   }
   switch (cartridge.submapper) {
     case 0:
+    case 1:
     case 2:
     case 4:
       break;
-    case 1:
-      throw std::invalid_argument("submapper 1 of mapper 4 is the MMC6, which is not built");
     case 3:
       throw std::invalid_argument(
           "submapper 3 of mapper 4 is Acclaim's MC-ACC, which is not built");
@@ -187,6 +227,71 @@ Board mmc3For(const Cartridge& cartridge) {
     default:
       throw std::invalid_argument("submapper " + std::to_string(cartridge.submapper) +
                                   " is not one of mapper 4's");
+  }
+  Mmc3 board;
+  fillFromSeed(board.fourScreenRam, ramSeed);
+  return Board{board};
+}
+
+// Mapper 118 and what TxSROM carries (NESdev wiki, "INES Mapper 118"; "TxROM", the board
+// table: TKSROM and TLSROM; "MMC3", Board wiring variants).
+Board txsromFor(const Cartridge& cartridge) {
+  requireMmc3PrgRom("TxSROM", cartridge);
+  const std::size_t chrRom = cartridge.chrRom.size();
+  if (cartridge.chrRamBytes != 0 || chrRom < 8192 || chrRom > 262144 ||
+      (chrRom & (chrRom - 1)) != 0) {
+    throw std::invalid_argument("TxSROM carries 8 to 256 KB of CHR ROM and no CHR RAM, bit 7 "
+                                "of each bank selecting a nametable; the header declares " +
+                                chrDeclared(cartridge));
+  }
+  const std::size_t prgRam = cartridge.prgRamBytes;
+  if (prgRam != 0 && prgRam != 8192) {
+    throw std::invalid_argument(
+        "TxSROM carries 8 KB of PRG RAM on TKSROM or none on TLSROM; the header declares " +
+        std::to_string(prgRam) + " bytes");
+  }
+  if (namesFourScreen(cartridge)) {
+    throw std::invalid_argument(
+        "TxSROM has no four-screen RAM; its CHR bank registers select the nametables");
+  }
+  if (namesSingleScreen(cartridge)) {
+    throw std::invalid_argument("TxSROM's nametables follow its CHR bank registers, not a "
+                                "single-screen value in the config");
+  }
+  if (cartridge.submapper != 0) {
+    throw std::invalid_argument("no submapper of mapper 118 is defined; the header names " +
+                                std::to_string(cartridge.submapper));
+  }
+  return Board{Mmc3{}};
+}
+
+// Mapper 119 and what TQROM carries (NESdev wiki, "INES Mapper 119"; "TxROM", the board
+// table and the last page; "MMC3", Board wiring variants).
+Board tqromFor(const Cartridge& cartridge) {
+  requireMmc3PrgRom("TQROM", cartridge);
+  const std::size_t chrRom = cartridge.chrRom.size();
+  if (cartridge.chrRamBytes != 8192 || chrRom < 8192 || chrRom > 131072 ||
+      (chrRom & (chrRom - 1)) != 0) {
+    throw std::invalid_argument("TQROM carries 8 to 128 KB of CHR ROM beside 8 KB of CHR RAM, "
+                                "bit 6 of each bank selecting between them; the header "
+                                "declares " + chrDeclared(cartridge));
+  }
+  // The 8 KB an iNES header infers is carried in the cartridge and decoded by nothing.
+  const std::size_t prgRam = cartridge.prgRamBytes;
+  if (prgRam != 0 && prgRam != 8192) {
+    throw std::invalid_argument("TQROM carries no PRG RAM; the header declares " +
+                                std::to_string(prgRam) + " bytes");
+  }
+  if (namesFourScreen(cartridge)) {
+    throw std::invalid_argument("TQROM has no four-screen RAM");
+  }
+  if (namesSingleScreen(cartridge)) {
+    throw std::invalid_argument("TQROM has no single-screen wiring; its nametable register "
+                                "selects the two arrangements");
+  }
+  if (cartridge.submapper != 0) {
+    throw std::invalid_argument("no submapper of mapper 119 is defined; the header names " +
+                                std::to_string(cartridge.submapper));
   }
   return Board{Mmc3{}};
 }
@@ -268,7 +373,15 @@ Board mmc1For(const Cartridge& cartridge) {
 
 }  // namespace
 
-Board boardFor(const Cartridge& cartridge) {
+Board boardFor(const Cartridge& cartridge, std::span<const std::uint8_t> ramSeed) {
+  // NESdev wiki, "Mirroring", Other: an arrangement a board's registers make, refused when
+  // a config names it.
+  if (cartridge.mirroring == Mirroring::Other) {
+    throw std::invalid_argument(
+        "a mirroring of Other is a board's own arrangement, made by a register per nametable "
+        "(TxSROM), not one the config names; name horizontal, vertical, a single screen or "
+        "four screens");
+  }
   switch (cartridge.mapper) {
     case 0:
       return nromFor(cartridge);
@@ -279,7 +392,11 @@ Board boardFor(const Cartridge& cartridge) {
     case 3:
       return cnromFor(cartridge);
     case 4:
-      return mmc3For(cartridge);
+      return mmc3For(cartridge, ramSeed);
+    case 118:
+      return txsromFor(cartridge);
+    case 119:
+      return tqromFor(cartridge);
     case 185:
       throw std::invalid_argument(
           "mapper 185 is CNROM with chip-select copy protection on 8 KB of CHR ROM, "
@@ -287,7 +404,8 @@ Board boardFor(const Cartridge& cartridge) {
     default:
       throw std::invalid_argument("mapper " + std::to_string(cartridge.mapper) +
                                   " is not built; the boards built are 0 (NROM), 1 (MMC1), "
-                                  "2 (UxROM), 3 (CNROM), 4 (MMC3)");
+                                  "2 (UxROM), 3 (CNROM), 4 (MMC3), 118 (TxSROM), "
+                                  "119 (TQROM)");
   }
 }
 

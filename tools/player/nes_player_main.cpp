@@ -4,7 +4,9 @@
 // gamepads on the two controller ports.
 //
 //   nes_player <image> [--scale N] [--palette <file>] [--config <file>] [--vsync on|off|auto]
-//              [--seconds N] [--mute] [--quiet]
+//              [--seconds N] [--mute] [--quiet] [--mapper N] [--submapper N]
+//              [--prg-ram BYTES] [--chr-ram BYTES] [--mirroring h|v|a|b|4]
+//              [--battery on|off]
 //   nes_player --default-config
 //   nes_player --user-files
 //   nes_player --help
