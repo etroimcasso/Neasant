@@ -77,7 +77,7 @@ inline void accessPrgRam(CpuPins& pins, std::span<std::uint8_t> prgRam, std::siz
 
 // Whether a board built from a header has bus conflicts: none under submapper 1, the
 // AND under submapper 2, and under submapper 0 what the board's own page states for
-// the board as made, `underZero` (NESdev wiki, "NES 2.0 submappers", 002, 003 and 007:
+// the board as made, `underZero` (NESdev wiki, "NES 2.0 submappers", 002, 003, 007 and 011:
 // 0 unspecified, 1 no bus conflicts, 2 AND-type bus conflicts).
 [[nodiscard]] inline bool conflictsBySubmapper(std::uint8_t submapper, bool underZero) noexcept {
   if (submapper == 1) return false;

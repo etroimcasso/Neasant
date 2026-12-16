@@ -135,8 +135,9 @@ struct Cartridge {
 // supported instead, for an image too short to hold a header or without one, a trainer,
 // a console other than the NES and Famicom, or an image shorter than the sizes its header
 // declares. Bytes after the CHR area are not part of the cartridge. An iNES header cannot
-// declare CHR RAM beside CHR ROM, so on mapper 119 the cartridge carries the 8 KB its
-// board has unless the overrides name a size.
+// declare CHR RAM beside CHR ROM, or more than the 8 KB a zero byte 5 infers, so on
+// mapper 119 the cartridge carries the 8 KB its board has beside the ROM, and on mapper 13
+// the 16 KB CPROM has, unless the overrides name a size.
 [[nodiscard]] Cartridge makeCartridge(std::span<const std::uint8_t> image,
                                       const CartridgeOverrides& overrides = {});
 

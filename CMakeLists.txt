@@ -74,6 +74,10 @@ add_library(neasant STATIC
   src/mappers/axrom.cpp
   src/mappers/mmc2.cpp
   src/mappers/mmc4.cpp
+  src/mappers/color_dreams.cpp
+  src/mappers/cprom.cpp
+  src/mappers/bnrom.cpp
+  src/mappers/gxrom.cpp
   src/ppu/ppu.cpp
   src/apu/apu.cpp
   src/nes/nes.cpp

@@ -351,6 +351,148 @@ Board mmc4For(const Cartridge& cartridge) {
   return Board{Mmc4{}};
 }
 
+// Mapper 11 and what the Color Dreams board can carry (NESdev wiki, "Color Dreams": the
+// infobox, the submappers, Banks, Registers; "NES 2.0 submappers", 011).
+Board colorDreamsFor(const Cartridge& cartridge) {
+  // The PRG ROM: 32 KB banks up to 128 KB; a single 32 KB bank is the same latch and ROM
+  // with no register bit reaching the ROM.
+  const std::size_t prgRom = cartridge.prgRom.size();
+  if (prgRom < 32768 || prgRom > 131072 || (prgRom & (prgRom - 1)) != 0) {
+    throw std::invalid_argument(
+        "Color Dreams carries a power of two from 32 KB to 128 KB of PRG ROM in 32 KB banks; "
+        "the header declares " + std::to_string(prgRom) + " bytes");
+  }
+  // The CHR: 8 KB banks of ROM up to 128 KB, and no RAM; a single 8 KB bank is the same
+  // latch and ROM with no register bit reaching the ROM.
+  const std::size_t chrRom = cartridge.chrRom.size();
+  if (cartridge.chrRamBytes != 0 || chrRom < 8192 || chrRom > 131072 ||
+      (chrRom & (chrRom - 1)) != 0) {
+    throw std::invalid_argument("Color Dreams carries 8 to 128 KB of CHR ROM in 8 KB banks and "
+                                "no CHR RAM; the header declares " + chrDeclared(cartridge));
+  }
+  // The PRG RAM: none; the 8 KB an iNES header infers is carried in the cartridge and
+  // decoded by nothing.
+  const std::size_t prgRam = cartridge.prgRamBytes;
+  if (prgRam != 0 && prgRam != 8192) {
+    throw std::invalid_argument("Color Dreams carries no PRG RAM; the header declares " +
+                                std::to_string(prgRam) + " bytes");
+  }
+  requireFixedMirroring("Color Dreams", cartridge);
+  switch (cartridge.submapper) {
+    case 0:
+    case 1:
+    case 2:
+      break;
+    default:
+      throw std::invalid_argument("submapper " + std::to_string(cartridge.submapper) +
+                                  " is not one of mapper 11's");
+  }
+  return Board{ColorDreams{}};
+}
+
+// Mapper 13 and what CPROM carries (NESdev wiki, "CPROM": Overview, Banks, Registers; "NES
+// 2.0 submappers": no entry for mapper 13).
+Board cpromFor(const Cartridge& cartridge) {
+  const std::size_t prgRom = cartridge.prgRom.size();
+  if (prgRom != 32768) {
+    throw std::invalid_argument("CPROM carries 32 KB of PRG ROM; the header declares " +
+                                std::to_string(prgRom) + " bytes");
+  }
+  // The CHR: 16 KB of RAM in four 4 KB pages, and no ROM.
+  if (!cartridge.chrRom.empty() || cartridge.chrRamBytes != 16384) {
+    throw std::invalid_argument("CPROM carries 16 KB of CHR RAM in four 4 KB pages and no CHR "
+                                "ROM; the header declares " + chrDeclared(cartridge));
+  }
+  // The PRG RAM: none; the 8 KB an iNES header infers is carried in the cartridge and
+  // decoded by nothing.
+  const std::size_t prgRam = cartridge.prgRamBytes;
+  if (prgRam != 0 && prgRam != 8192) {
+    throw std::invalid_argument("CPROM carries no PRG RAM; the header declares " +
+                                std::to_string(prgRam) + " bytes");
+  }
+  requireFixedMirroring("CPROM", cartridge);
+  // Overview: "Nametable mirroring: Vertical"; Hardware names no solder pad.
+  if (cartridge.mirroring != Mirroring::Vertical) {
+    throw std::invalid_argument("CPROM is wired for vertical mirroring with no solder pad; the "
+                                "header declares horizontal");
+  }
+  if (cartridge.submapper != 0) {
+    throw std::invalid_argument("no submapper of mapper 13 is defined; the header names " +
+                                std::to_string(cartridge.submapper));
+  }
+  return Board{Cprom{}};
+}
+
+// Mapper 34 and what BNROM carries, NINA-001 refused by name (NESdev wiki, "INES Mapper
+// 034": the opening's rule by CHR size and submapper, BNROM's infobox, Banks and Register;
+// "NES 2.0 submappers", 034).
+Board bnromFor(const Cartridge& cartridge) {
+  if (cartridge.submapper == 1) {
+    throw std::invalid_argument(
+        "submapper 1 of mapper 34 is the NINA-001 board, which is not built");
+  }
+  // The opening: with no submapper, CHR ROM above 8 KB is NINA-001, BNROM having no CHR
+  // banking.
+  const std::size_t chrRom = cartridge.chrRom.size();
+  if (cartridge.submapper == 0 && chrRom > 8192) {
+    throw std::invalid_argument("mapper 34 with " + std::to_string(chrRom) +
+                                " bytes of CHR ROM is the NINA-001 board, which is not built; "
+                                "BNROM carries 8 KB of CHR");
+  }
+  if (cartridge.submapper != 0 && cartridge.submapper != 2) {
+    throw std::invalid_argument("submapper " + std::to_string(cartridge.submapper) +
+                                " is not one of mapper 34's");
+  }
+  const std::size_t prgRom = cartridge.prgRom.size();
+  if (prgRom < 32768 || prgRom > 131072 || (prgRom & (prgRom - 1)) != 0) {
+    throw std::invalid_argument(
+        "BNROM carries a power of two from 32 KB to 128 KB of PRG ROM in 32 KB banks; the "
+        "header declares " + std::to_string(prgRom) + " bytes");
+  }
+  requireChr8K("BNROM", cartridge);
+  // The PRG RAM: none; the 8 KB an iNES header infers is carried in the cartridge and
+  // decoded by nothing.
+  const std::size_t prgRam = cartridge.prgRamBytes;
+  if (prgRam != 0 && prgRam != 8192) {
+    throw std::invalid_argument("BNROM carries no PRG RAM; the header declares " +
+                                std::to_string(prgRam) + " bytes");
+  }
+  requireFixedMirroring("BNROM", cartridge);
+  return Board{Bnrom{}};
+}
+
+// Mapper 66 and what GxROM carries (NESdev wiki, "GxROM": the infobox, Board Types, Banks,
+// Registers, Variants; "NES 2.0 submappers": no entry for mapper 66).
+Board gxromFor(const Cartridge& cartridge) {
+  // The PRG ROM: 32 KB banks up to GNROM's 128 KB; a single 32 KB bank is the same latch
+  // and ROM with no register bit reaching the ROM.
+  const std::size_t prgRom = cartridge.prgRom.size();
+  if (prgRom < 32768 || prgRom > 131072 || (prgRom & (prgRom - 1)) != 0) {
+    throw std::invalid_argument(
+        "GxROM carries a power of two from 32 KB to 128 KB of PRG ROM in 32 KB banks; the "
+        "header declares " + std::to_string(prgRom) + " bytes");
+  }
+  // The CHR: 8 KB banks of ROM up to 32 KB, and no RAM.
+  const std::size_t chrRom = cartridge.chrRom.size();
+  if (cartridge.chrRamBytes != 0 || (chrRom != 8192 && chrRom != 16384 && chrRom != 32768)) {
+    throw std::invalid_argument("GxROM carries 8, 16 or 32 KB of CHR ROM and no CHR RAM; the "
+                                "header declares " + chrDeclared(cartridge));
+  }
+  // The PRG RAM: none; the 8 KB an iNES header infers is carried in the cartridge and
+  // decoded by nothing.
+  const std::size_t prgRam = cartridge.prgRamBytes;
+  if (prgRam != 0 && prgRam != 8192) {
+    throw std::invalid_argument("GxROM carries no PRG RAM; the header declares " +
+                                std::to_string(prgRam) + " bytes");
+  }
+  requireFixedMirroring("GxROM", cartridge);
+  if (cartridge.submapper != 0) {
+    throw std::invalid_argument("no submapper of mapper 66 is defined; the header names " +
+                                std::to_string(cartridge.submapper));
+  }
+  return Board{Gxrom{}};
+}
+
 // Mapper 118 and what TxSROM carries (NESdev wiki, "INES Mapper 118"; "TxROM", the board
 // table: TKSROM and TLSROM; "MMC3", Board wiring variants).
 Board txsromFor(const Cartridge& cartridge) {
@@ -517,6 +659,14 @@ Board boardFor(const Cartridge& cartridge, std::span<const std::uint8_t> ramSeed
       return mmc2For(cartridge);
     case 10:
       return mmc4For(cartridge);
+    case 11:
+      return colorDreamsFor(cartridge);
+    case 13:
+      return cpromFor(cartridge);
+    case 34:
+      return bnromFor(cartridge);
+    case 66:
+      return gxromFor(cartridge);
     case 118:
       return txsromFor(cartridge);
     case 119:
@@ -529,7 +679,8 @@ Board boardFor(const Cartridge& cartridge, std::span<const std::uint8_t> ramSeed
       throw std::invalid_argument("mapper " + std::to_string(cartridge.mapper) +
                                   " is not built; the boards built are 0 (NROM), 1 (MMC1), "
                                   "2 (UxROM), 3 (CNROM), 4 (MMC3), 7 (AxROM), 9 (MMC2), "
-                                  "10 (MMC4), 118 (TxSROM), 119 (TQROM)");
+                                  "10 (MMC4), 11 (Color Dreams), 13 (CPROM), 34 (BNROM), "
+                                  "66 (GxROM), 118 (TxSROM), 119 (TQROM)");
   }
 }
 

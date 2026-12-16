@@ -80,8 +80,9 @@ neasant_add_test(nes_cartridge_test nes/cartridge_test.cpp)
 # the open bus below it, CHR RAM and ROM, the CIRAM lines under each mirroring; on the
 # machine a program switching banks through the register, a snapshot carrying it and a
 # reset keeping it; and the 240p Test Suite booted to its credits screen, its register,
-# its two ports, its palette and its text tilemap read out of the state. The clone's two
-# builds register and skip, one with no source and one naming BNROM. NEASANT_NES_TEST_ROMS
+# its two ports, its palette and its text tilemap read out of the state, and the suite's
+# BNROM build drawing the screen its UxROM build draws. The clone's UxROM build registers
+# and skips, having no source. NEASANT_NES_TEST_ROMS
 # as the CPU programs' test takes it; NEASANT_240P_SUITE_DIR with NEASANT_REQUIRE_240P_SUITE
 # on the same terms. The harness and the authored-image helpers are the machine tests'.
 neasant_add_test(nes_uxrom_test nes/uxrom_test.cpp nes/rom_harness.cpp)
@@ -186,6 +187,20 @@ neasant_add_test(nes_axrom_test nes/axrom_test.cpp)
 # MMC4's save, a snapshot and a reset. The harness and the authored-image helpers are
 # the machine tests'.
 neasant_add_test(nes_mmc2_test nes/mmc2_test.cpp nes/rom_harness.cpp)
+
+# The four discrete latches, Color Dreams (mapper 11), CPROM (13), BNROM (34) and GxROM
+# (66), on the pins: boardFor's acceptance of every shape and its refusals by message,
+# NINA-001 refused by its CHR size and its submapper, each register at power-on and
+# under a write anywhere in $8000-$FFFF with the bits each field keeps and the banks the
+# ROMs have, the bus conflict's AND by submapper on Color Dreams and always on the other
+# three, the AND over the bank in effect, the CHR ROM banks and CPROM's fixed and banked
+# pages of CHR RAM on the PPU pins, the PRG RAM window nobody's, the arrangement from
+# the solder pad or CPROM's vertical wiring on the CIRAM lines, the IRQ query, the
+# library's shapes; on the machine a program on each board switching its banks and
+# reading them through the bus and the data port, the open bus the undecoded window
+# answers, a snapshot and a reset on each. The authored-image helpers are the machine
+# tests'.
+neasant_add_test(nes_discrete_test nes/discrete_test.cpp)
 
 # The machine around the core: construction from a config value and its refusals, one
 # CPU cycle a step with the reset sequence over the first seven, the master-cycle budget

@@ -165,6 +165,12 @@ Cartridge makeCartridge(std::span<const std::uint8_t> image, const CartridgeOver
   if (header.format == HeaderFormat::Ines && cartridge.mapper == 119 && !overrides.chrRamBytes) {
     cartridge.chrRamBytes = 8192;
   }
+  // NESdev wiki, "CPROM", Overview: 16 KB of CHR RAM, twice what an iNES header's byte 5 at
+  // zero infers; a NES 2.0 header declares its own.
+  if (header.format == HeaderFormat::Ines && cartridge.mapper == 13 && header.chrRomBytes == 0 &&
+      !overrides.chrRamBytes) {
+    cartridge.chrRamBytes = 16384;
+  }
   cartridge.battery = overrides.battery.value_or(header.battery);
   return cartridge;
 }
