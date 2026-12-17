@@ -202,6 +202,23 @@ neasant_add_test(nes_mmc2_test nes/mmc2_test.cpp nes/rom_harness.cpp)
 # tests'.
 neasant_add_test(nes_discrete_test nes/discrete_test.cpp)
 
+# NES-EVENT, mapper 105, on the pins: boardFor's acceptance of the cartridge's shape and
+# its refusals by message, the DIP switches refused above four bits and on every other
+# board, the MMC1's serial port loading the four registers with the bit 7 reset and the
+# write ignored on the cycle after a write, the first chip's first 32 KB locked at
+# power-on with the MMC1's PRG A14 still reaching both chips, the lock opened by a rise
+# of the board's bit 4, bit 3 selecting the second chip under the MMC1's modes or a
+# 32 KB bank of the first chip by bits 2-1, the CHR RAM unbanked, the PRG RAM window
+# under bit 4 of the PRG bank register alone, the timer counting every CPU cycle while
+# bit 4 is clear and held at zero while it is set, the IRQ raised at the switches'
+# value and held until the bit is set, the lines following PPU A12 in 4 KB CHR mode,
+# the arrangement on the CIRAM lines, the value; on the machine a program unlocking and
+# banking through the port with the timer's count pinned to the cycle, the timer's
+# interrupt reaching the CPU and acknowledged by its handler, the switches from the
+# config and refused on another board, a snapshot and a reset. The authored-image
+# helpers are the machine tests'.
+neasant_add_test(nes_nes_event_test nes/nes_event_test.cpp)
+
 # The machine around the core: construction from a config value and its refusals, one
 # CPU cycle a step with the reset sequence over the first seven, the master-cycle budget
 # and its overshoot, the bus decode over work RAM, the cartridge, open bus, the PPU's

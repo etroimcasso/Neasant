@@ -147,7 +147,8 @@ Nes::Nes(NesConfig config)
                                                              .mirroring = config.mirroring,
                                                              .prgRamBytes = config.prgRamBytes,
                                                              .chrRamBytes = config.chrRamBytes,
-                                                             .battery = config.battery});
+                                                             .battery = config.battery,
+                                                             .dipSwitches = config.dipSwitches});
   state_.board = boardFor(cartridge_, config.ramSeed);
   state_.prgRam.resize(cartridge_.prgRamBytes);
   state_.chrRam.resize(cartridge_.chrRamBytes);

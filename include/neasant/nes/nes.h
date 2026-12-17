@@ -102,6 +102,11 @@ struct NesConfig {
   std::optional<std::size_t> prgRamBytes{};  // 0 for none
   std::optional<std::size_t> chrRamBytes{};  // 0 for none
   std::optional<bool> battery{};
+  // The DIP switches of a board that has them (NES-EVENT: four, bit 0 switch A to bit 3
+  // switch D, a set bit a closed switch); empty takes the board's own setting, the
+  // tournament's on NES-EVENT (nes_event.h). A value on a board without switches is
+  // refused.
+  std::optional<std::uint8_t> dipSwitches{};
 };
 
 // A standard controller's eight buttons, in the order the pad shifts them out on its

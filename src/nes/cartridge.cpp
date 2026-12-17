@@ -172,6 +172,9 @@ Cartridge makeCartridge(std::span<const std::uint8_t> image, const CartridgeOver
     cartridge.chrRamBytes = 16384;
   }
   cartridge.battery = overrides.battery.value_or(header.battery);
+  // NESdev wiki, "NES-EVENT", Disch Notes: the switches are the cartridge's, named by no
+  // header.
+  cartridge.dipSwitches = overrides.dipSwitches;
   return cartridge;
 }
 

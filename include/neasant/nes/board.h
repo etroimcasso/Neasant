@@ -16,6 +16,7 @@
 #include "neasant/mappers/mmc2.h"
 #include "neasant/mappers/mmc3.h"
 #include "neasant/mappers/mmc4.h"
+#include "neasant/mappers/nes_event.h"
 #include "neasant/mappers/nrom.h"
 #include "neasant/mappers/uxrom.h"
 #include "neasant/nes/cartridge.h"
@@ -27,13 +28,14 @@
 namespace neasant {
 
 using Board = std::variant<Nrom, Mmc1, Uxrom, Cnrom, Mmc3, Axrom, Mmc2, Mmc4, ColorDreams, Cprom,
-                           Bnrom, Gxrom>;
+                           Bnrom, Gxrom, NesEvent>;
 
 // The board a cartridge's mapper number names, ready to answer. Throws
-// std::invalid_argument for a mapper that is not built, and for a cartridge whose sizes
-// or layout the named board does not have, naming what it does have. `ramSeed` fills the
-// RAM a board carries of its own, the four-screen boards' nametable RAM, as the machine
-// fills every RAM from it: repeated from its start, an empty seed filling with $00.
+// std::invalid_argument for a mapper that is not built, for a cartridge whose sizes or
+// layout the named board does not have, naming what it does have, and for a DIP switch
+// setting on a board that has none. `ramSeed` fills the RAM a board carries of its own,
+// the four-screen boards' nametable RAM, as the machine fills every RAM from it: repeated
+// from its start, an empty seed filling with $00.
 [[nodiscard]] Board boardFor(const Cartridge& cartridge,
                              std::span<const std::uint8_t> ramSeed = {});
 

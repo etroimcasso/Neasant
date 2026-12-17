@@ -78,6 +78,7 @@ add_library(neasant STATIC
   src/mappers/cprom.cpp
   src/mappers/bnrom.cpp
   src/mappers/gxrom.cpp
+  src/mappers/nes_event.cpp
   src/ppu/ppu.cpp
   src/apu/apu.cpp
   src/nes/nes.cpp

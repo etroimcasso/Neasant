@@ -102,8 +102,9 @@ struct CartridgeHeader {
     std::span<const std::uint8_t> image) noexcept;
 
 // What a host states over the header: the mapper, the submapper, the mirroring, the two
-// RAM sizes (0 for none) and the battery flag. A field left empty takes the header's
-// value.
+// RAM sizes (0 for none) and the battery flag; and, for a board that has them, the DIP
+// switches, which no header names. A field left empty takes the header's value, and the
+// switches their board's own setting.
 struct CartridgeOverrides {
   std::optional<std::uint16_t> mapper{};
   std::optional<std::uint8_t> submapper{};
@@ -111,6 +112,7 @@ struct CartridgeOverrides {
   std::optional<std::size_t> prgRamBytes{};
   std::optional<std::size_t> chrRamBytes{};
   std::optional<bool> battery{};
+  std::optional<std::uint8_t> dipSwitches{};
 };
 
 // A cartridge: its header, its two ROM areas copied out of the image, and the values the
@@ -128,6 +130,7 @@ struct Cartridge {
   std::size_t prgRamBytes = 0;
   std::size_t chrRamBytes = 0;
   bool battery = false;
+  std::optional<std::uint8_t> dipSwitches{};  // a board's DIP switches as the host states them; empty takes the board's own setting (NES-EVENT, nes_event.h)
   [[nodiscard]] bool operator==(const Cartridge&) const noexcept = default;
 };
 

@@ -34,9 +34,9 @@ embeddable. Pronounced "NESn't," like Peasant with an N.
 
 The CPU, the machine around it, the PPU, the APU and the cartridge are built and documented, and
 NROM, MMC1, UxROM, CNROM, MMC3 with its TxSROM, TQROM and four-screen boards, MMC6, AxROM,
-MMC2, MMC4, Color Dreams, CPROM, BNROM and GxROM are the boards. The palette decoder, a second
-library beside the core, turns the picture's dots into colour with a table decoded from the chip's
-measured output or a `.pal` table of the host's own.
+MMC2, MMC4, Color Dreams, CPROM, BNROM, GxROM and NES-EVENT are the boards. The palette decoder,
+a second library beside the core, turns the picture's dots into colour with a table decoded from
+the chip's measured output or a `.pal` table of the host's own.
 `nes_player` runs a cartridge in a window with its sound and your controller, and two command-line
 tools, `nes_render` and `nes_picture`, write a cartridge's sound as a WAV file and one of its
 pictures as a BMP file ([tools](tools/README.md)). This table gains a row's link and description as
@@ -49,7 +49,7 @@ each component lands.
 | [PPU](docs/ppu.md) | **complete for NTSC** — the register file, the frame's timing and the NMI, the background fetched through the board and scrolled, the sprites found a line ahead with sprite 0 hit and the overflow flag, the picture of 9-bit dots handed to a frame observer, and the ports written mid-frame landing on the chip's own dots; blargg's PPU, sprite hit, sprite overflow and picture programs pass and the 240p Test Suite's patterns match their derivation from the suite's source; [where the documents disagree](docs/ppu-behavior.md); the 2C07 lands with the PAL variants |
 | [Palette decoder](docs/palette-decoder.md) | **complete for NTSC** — the built-in table decoded from the 2C02's measured output levels, a `.pal` table of 64 or 512 entries of the host's own, a picture decoded into the host's buffer, the two palette files under `palettes/`; the PAL table lands with the PAL variants |
 | [APU](docs/apu.md) | **complete** — the frame counter with its interrupt on the CPU's IRQ line, the length counters, the status register, the pulse, triangle and noise channels, the DMC with its sample fetch through the DMA unit, the mixer, the console's output filters and the samples a host drains at the rate it names; blargg's APU, DMC and mixer test programs pass; [where the documents disagree](docs/apu-behavior.md) |
-| [Mappers](docs/nes-cartridge.md) | **in progress** — the cartridge as a value, the pin-level board boundary, NROM, MMC1, UxROM, CNROM, MMC3 with its TxSROM, TQROM and four-screen boards, MMC6, AxROM, MMC2, MMC4, Color Dreams, CPROM, BNROM and GxROM |
+| [Mappers](docs/nes-cartridge.md) | **in progress** — the cartridge as a value, the pin-level board boundary, NROM, MMC1, UxROM, CNROM, MMC3 with its TxSROM, TQROM and four-screen boards, MMC6, AxROM, MMC2, MMC4, Color Dreams, CPROM, BNROM, GxROM and NES-EVENT |
 | Peripherals | **not started** |
 | [Player](tools/player/README.md) | **complete** — a cartridge in a window at an integer scale, the picture through the palette decoder, the run held to the display or paced to the console, the sound on the default playback device, the keyboard and gamepads on the two ports through a [controller mapping](docs/pad-config.md) with the reset chord, and a cartridge's battery save kept [where your files go](docs/user-files.md) |
 | PAL and Dendy variants | **not started** |

@@ -493,6 +493,42 @@ Board gxromFor(const Cartridge& cartridge) {
   return Board{Gxrom{}};
 }
 
+// Mapper 105 and what NES-EVENT carries (NESdev wiki, "NES-EVENT": the infobox, Parts,
+// Register, Disch Notes; "NES 2.0 submappers": no entry for mapper 105).
+Board nesEventFor(const Cartridge& cartridge) {
+  const std::size_t prgRom = cartridge.prgRom.size();
+  if (prgRom != 262144) {
+    throw std::invalid_argument(
+        "NES-EVENT carries 256 KB of PRG ROM as two 128 KB chips; the header declares " +
+        std::to_string(prgRom) + " bytes");
+  }
+  // The CHR: 8 KB of RAM, unbanked, and no ROM.
+  if (!cartridge.chrRom.empty() || cartridge.chrRamBytes != 8192) {
+    throw std::invalid_argument("NES-EVENT carries 8 KB of CHR RAM and no CHR ROM; the header "
+                                "declares " + chrDeclared(cartridge));
+  }
+  // The PRG RAM: 8 KB, or none under a header that names none, the window then nobody's.
+  const std::size_t prgRam = cartridge.prgRamBytes;
+  if (prgRam != 0 && prgRam != 8192) {
+    throw std::invalid_argument("NES-EVENT carries 8 KB of PRG RAM or none; the header declares " +
+                                std::to_string(prgRam) + " bytes");
+  }
+  // Disch Notes, IRQ Counter: four switches, bits 28-25 of the count.
+  if (cartridge.dipSwitches && *cartridge.dipSwitches > 15) {
+    throw std::invalid_argument("NES-EVENT's DIP switches are four bits, 0 to 15, bit 0 switch A "
+                                "to bit 3 switch D; the config names " +
+                                std::to_string(*cartridge.dipSwitches));
+  }
+  // The control register drives CIRAM A10, so any arrangement the cartridge names stands
+  // aside; only a layout the console's RAM cannot give is refused.
+  requireNoExtraNametables("NES-EVENT", cartridge);
+  if (cartridge.submapper != 0) {
+    throw std::invalid_argument("no submapper of mapper 105 is defined; the header names " +
+                                std::to_string(cartridge.submapper));
+  }
+  return Board{NesEvent{}};
+}
+
 // Mapper 118 and what TxSROM carries (NESdev wiki, "INES Mapper 118"; "TxROM", the board
 // table: TKSROM and TLSROM; "MMC3", Board wiring variants).
 Board txsromFor(const Cartridge& cartridge) {
@@ -642,6 +678,12 @@ Board boardFor(const Cartridge& cartridge, std::span<const std::uint8_t> ramSeed
         "(TxSROM), not one the config names; name horizontal, vertical, a single screen or "
         "four screens");
   }
+  // NESdev wiki, "NES-EVENT", Disch Notes: the one board built with switches; a value the
+  // board cannot honour is refused.
+  if (cartridge.dipSwitches && cartridge.mapper != 105) {
+    throw std::invalid_argument("mapper " + std::to_string(cartridge.mapper) +
+                                " has no DIP switches; NES-EVENT, mapper 105, has four");
+  }
   switch (cartridge.mapper) {
     case 0:
       return nromFor(cartridge);
@@ -667,6 +709,8 @@ Board boardFor(const Cartridge& cartridge, std::span<const std::uint8_t> ramSeed
       return bnromFor(cartridge);
     case 66:
       return gxromFor(cartridge);
+    case 105:
+      return nesEventFor(cartridge);
     case 118:
       return txsromFor(cartridge);
     case 119:
@@ -680,7 +724,7 @@ Board boardFor(const Cartridge& cartridge, std::span<const std::uint8_t> ramSeed
                                   " is not built; the boards built are 0 (NROM), 1 (MMC1), "
                                   "2 (UxROM), 3 (CNROM), 4 (MMC3), 7 (AxROM), 9 (MMC2), "
                                   "10 (MMC4), 11 (Color Dreams), 13 (CPROM), 34 (BNROM), "
-                                  "66 (GxROM), 118 (TxSROM), 119 (TQROM)");
+                                  "66 (GxROM), 105 (NES-EVENT), 118 (TxSROM), 119 (TQROM)");
   }
 }
 
