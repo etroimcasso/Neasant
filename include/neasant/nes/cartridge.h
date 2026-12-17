@@ -130,7 +130,9 @@ struct Cartridge {
   std::size_t prgRamBytes = 0;
   std::size_t chrRamBytes = 0;
   bool battery = false;
-  std::optional<std::uint8_t> dipSwitches{};  // a board's DIP switches as the host states them; empty takes the board's own setting (NES-EVENT, nes_event.h)
+  // A board's DIP switches as the host states them; empty takes the board's own setting
+  // (NES-EVENT, nes_event.h).
+  std::optional<std::uint8_t> dipSwitches{};
   [[nodiscard]] bool operator==(const Cartridge&) const noexcept = default;
 };
 

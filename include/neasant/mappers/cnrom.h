@@ -1,8 +1,8 @@
 #pragma once
 
 // CNROM, mapper 3: the board with one latch over its CHR ROM. Its PRG ROM is 16 KB,
-// repeated across $8000-$FFFF, or 32 KB; its CHR is 8 KB banks of ROM, two of them to
-// sixteen, one at a time over the pattern tables as the latch selects; a write
+// repeated across $8000-$FFFF, or 32 KB; its CHR is 8 KB banks of ROM, one to sixteen of
+// them, one at a time over the pattern tables as the latch selects; a write
 // anywhere in $8000-$FFFF loads the latch, and on a board with bus conflicts the ROM's
 // byte at that address drives the data lines with the CPU's, so the latch takes the
 // AND of the two. Its nametable arrangement is fixed by a solder pad. Namco's board

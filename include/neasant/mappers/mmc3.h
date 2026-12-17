@@ -102,7 +102,7 @@ struct Mmc3 {
 // $6000-$7FFF drives the PRG RAM byte while the cartridge carries the RAM and bit 7 of the
 // protect register enables it, and a write there lands unless bit 6 denies it; on the MMC6
 // $7000-$7FFF is the chip's kilobyte in two 512-byte halves repeated, decoded while bit 5 of
-// the bank select is set and a half's read enable is, a half with its read enable clear
+// the bank select is set and either half's read enable is, a half with its read enable clear
 // reading zero and taking no write, a write landing where both of a half's enables are set;
 // TQROM decodes no PRG RAM. Every other address, and a window while it is disabled, is
 // nobody's on this board and answers false with `data` untouched. Every cycle counts toward
