@@ -4,8 +4,8 @@
 read byte by byte into a struct that keeps the bytes as written beside what they mean; the PRG ROM
 and CHR ROM copied out of it; and the sizes a host's overrides settle. `board.h` builds the board
 the header names from that value, and the board answers the console's accesses on the pins
-declared here, each CPU cycle and each PPU access as it happens. NROM and UxROM are the
-boards.
+declared here, each CPU cycle and each PPU access as it happens. Each board built, its
+registers and what it refuses are on [the boards page](boards.md).
 
 Each function works on values alone. A tool that wants the header reads it through
 `parseCartridgeHeader` with no machine at all, and [the machine](nes-machine.md) builds its
@@ -26,12 +26,6 @@ The status table in the [README](../README.md) carries the boards as a row.
   - [What is refused](#what-is-refused)
 - [The pins](#the-pins)
 - [The board](#the-board)
-- [NROM](#nrom)
-  - [Where an address lands](#where-an-address-lands)
-  - [Mirroring](#mirroring)
-- [UxROM](#uxrom)
-  - [The register](#the-register)
-  - [Where a UxROM address lands](#where-a-uxrom-address-lands)
 - [Gotchas](#gotchas)
 - [What remains open](#what-remains-open)
 - [See also](#see-also)
@@ -72,10 +66,15 @@ comparison; "NES 2.0", Identification). `Mirroring` says how the board wires CIR
 decides which of the console's two nametable kilobytes an address reaches: `Horizontal` takes PPU
 A11, so the two nametables sit one above the other, and `Vertical` takes PPU A10, so they sit side
 by side. The names are the mirroring's, and the arrangement is the other way round: horizontal
-mirroring stacks the nametables vertically. `FourScreen` is a board with its own nametable RAM,
-which answers instead of the console's; a header's two layout bits name the first two, and a board
-or a host's override names the third (NESdev wiki, "Mirroring", Nametable Mirroring; "Cartridge
-connector", CIRAM A10). `ConsoleType` is the console an image is for (NESdev wiki, "NES 2.0", byte
+mirroring stacks the nametables vertically. `SingleScreenLower` and `SingleScreenUpper` take one
+kilobyte of the console's RAM, the lower or the upper, for every nametable, on a board whose
+register selects it. `FourScreen` is a board with its own nametable RAM, which answers instead of
+the console's. `Other` is an arrangement none of the five names, the diagonal and three-and-one
+layouts a board that selects each nametable's kilobyte by a register of its own can make; a board
+answers it and a config never names it. A header's two layout bits name horizontal and vertical,
+and a board or a host's override names the others (NESdev wiki, "Mirroring", Nametable Mirroring,
+Single-Screen and Other; "Cartridge connector", CIRAM A10). `ConsoleType` is the console an
+image is for (NESdev wiki, "NES 2.0", byte
 7; "iNES", Flags 7). `Timing` is the CPU and PPU timing an image expects: an iNES header names NTSC
 or PAL, and a NES 2.0 header also names a game that adjusts itself to either, and the Dendy
 (NESdev wiki, "NES 2.0", CPU/PPU Timing; "iNES", Flags 9).
@@ -83,7 +82,14 @@ or PAL, and a NES 2.0 header also names a game that adjusts itself to either, an
 ```cpp
 enum class HeaderFormat : std::uint8_t { Ines, Nes2 };
 
-enum class Mirroring : std::uint8_t { Horizontal, Vertical, FourScreen };
+enum class Mirroring : std::uint8_t {
+  Horizontal,
+  Vertical,
+  SingleScreenLower,
+  SingleScreenUpper,
+  FourScreen,
+  Other
+};
 
 enum class ConsoleType : std::uint8_t { Nes, VsSystem, Playchoice10, Extended };
 
@@ -265,7 +271,11 @@ const std::optional<neasant::CartridgeHeader> parsed = neasant::parseCartridgeHe
 of the image in that order, and the values the board is built from once the overrides are applied.
 The two RAM sizes sum the volatile and battery-backed halves, and `battery` says whether the
 machine reports the PRG RAM as the save. Bytes after the CHR area are not part of the cartridge
-(NESdev wiki, "iNES", iNES file format; "NES 2.0", Miscellaneous ROM Area).
+(NESdev wiki, "iNES", iNES file format; "NES 2.0", Miscellaneous ROM Area). An iNES header cannot
+declare CHR RAM beside CHR ROM, or more than the 8 KB a zero byte 5 infers, so on mapper 119 the
+cartridge carries the 8 KB of CHR RAM TQROM has beside its ROM, and on mapper 13 the 16 KB CPROM
+has, unless the overrides name a size (NESdev wiki, "INES Mapper 119", Hardware; "CPROM",
+Overview).
 
 ```cpp
 struct Cartridge {
@@ -273,11 +283,15 @@ struct Cartridge {
   std::vector<std::uint8_t> prgRom;
   std::vector<std::uint8_t> chrRom;      // empty when the header declares none
   std::uint16_t mapper = 0;
+  std::uint8_t submapper = 0;            // the header's under NES 2.0, 0 under iNES, or the override's
   Mirroring mirroring = Mirroring::Horizontal;
   bool alternativeNametables = false;    // the header's bit; false once an override names the mirroring
   std::size_t prgRamBytes = 0;
   std::size_t chrRamBytes = 0;
   bool battery = false;
+  // A board's DIP switches as the host states them; empty takes the board's own setting
+  // (NES-EVENT, nes_event.h).
+  std::optional<std::uint8_t> dipSwitches{};
   [[nodiscard]] bool operator==(const Cartridge&) const noexcept = default;
 };
 ```
@@ -310,18 +324,23 @@ const neasant::Cartridge cartridge = neasant::makeCartridge(image);
 
 ### The overrides
 
-A host states what it knows over the header: the mapper, the mirroring, the two RAM sizes, 0 for
-none, and the battery flag. A field left empty takes the header's value, and the header on the
-cartridge is kept as read. A mirroring the host names replaces the header's two layout bits, so
-the alternative-nametable bit is dropped with it.
+A host states what it knows over the header: the mapper, the submapper, the mirroring, the two RAM
+sizes, 0 for none, and the battery flag; and, for a board that has them, the DIP switches, which no
+header names. A field left empty takes the header's value, the switches their board's own
+setting, and the header on the cartridge is kept as read. A mirroring the host names replaces the
+header's two layout bits, so the alternative-nametable bit is dropped with it. The submapper
+names the board's wiring or revision where an iNES header cannot
+([the boards page](boards.md#the-submapper-and-the-overrides)).
 
 ```cpp
 struct CartridgeOverrides {
   std::optional<std::uint16_t> mapper{};
+  std::optional<std::uint8_t> submapper{};
   std::optional<Mirroring> mirroring{};
   std::optional<std::size_t> prgRamBytes{};
   std::optional<std::size_t> chrRamBytes{};
   std::optional<bool> battery{};
+  std::optional<std::uint8_t> dipSwitches{};
 };
 ```
 
@@ -357,15 +376,8 @@ const neasant::Cartridge overridden = neasant::makeCartridge(
 | a PlayChoice-10 image | `a Playchoice 10 image is not supported; NES and Famicom images are` |
 | an extended-console image | `an extended-console image is not supported; NES and Famicom images are` |
 | an image shorter than its header's sizes | `the image is 16384 bytes short of the header's sizes` |
-| a mapper that is not built | `mapper 4 is not built; NROM (0) and UxROM (2) are` |
-| PRG ROM other than 8, 16 or 32 KB on mapper 0 | `NROM carries 8, 16 or 32 KB of PRG ROM; the header declares 49152 bytes` |
-| CHR other than 8 KB of ROM or of RAM on mapper 0 | `NROM carries 8 KB of CHR, ROM or RAM; the header declares 16384 bytes of CHR ROM and 0 of CHR RAM` |
-| PRG RAM above 8 KB or not a power of two on mapper 0 | `NROM's PRG RAM window holds at most 8 KB in a power-of-two size; the header declares 16384 bytes` |
-| PRG ROM not a power of two from 16 KB to 4 MB on mapper 2 | `UxROM carries a power of two from 16 KB to 4 MB of PRG ROM; the header declares 49152 bytes` |
-| CHR other than 8 KB on mapper 2 | `UxROM carries 8 KB of CHR, ROM or RAM; the header declares 16384 bytes of CHR ROM and 0 of CHR RAM` |
-| PRG RAM above 8 KB or not a power of two on mapper 2 | `UxROM's PRG RAM window holds at most 8 KB in a power-of-two size; the header declares 16384 bytes` |
-| four-screen mirroring | `NROM has no four-screen RAM`, with `UxROM` first on mapper 2 |
-| the alternative-nametable bit with no mirroring override | `NROM has no alternative nametable layout; a mirroring in the config overrides the header's bits`, with `UxROM` first on mapper 2 |
+| a mapper that is not built | `mapper 255 is not built; the boards built are 0 (NROM), 1 (MMC1), 2 (UxROM), 3 (CNROM), 4 (MMC3), 7 (AxROM), 9 (MMC2), 10 (MMC4), 11 (Color Dreams), 13 (CPROM), 34 (BNROM), 66 (GxROM), 105 (NES-EVENT), 118 (TxSROM), 119 (TQROM)` |
+| a cartridge its board cannot carry | the board's refusal, naming the figure ([the boards page](boards.md#what-is-refused)) |
 
 A message carries the figure the header or the image holds; the figures above are one case each.
 An image whose header declares 32 KB of PRG ROM over 16 KB of bytes:
@@ -456,19 +468,25 @@ neasant::boardPpuAccess(board, cartridge, opening, chrRam);
 ## The board
 
 Every board is a struct holding its own state, and `Board` is the variant over them. `boardFor`
-builds the board a cartridge's mapper number names, and refuses a mapper that is not built, or a
-cartridge whose sizes or layout the named board does not have. The three dispatch functions present
-one CPU cycle or one presentation of the PPU's pins to the board held, and answer the mirroring the
-board drives. A board is added by declaring its struct and its three functions in its own header and
+builds the board a cartridge's mapper number names, and refuses a mapper that is not built, a
+cartridge whose sizes or layout the named board does not have, or DIP switches on a board without
+them. The dispatch functions present one CPU cycle or one presentation of the PPU's pins to the
+board held, and answer the mirroring the board drives and whether it drives the IRQ line. A board
+is added by declaring its struct, its three functions and its IRQ query in its own header and
 naming it in the variant.
 
 ```cpp
-using Board = std::variant<Nrom, Uxrom>;
+using Board = std::variant<Nrom, Mmc1, Uxrom, Cnrom, Mmc3, Axrom, Mmc2, Mmc4, ColorDreams, Cprom,
+                           Bnrom, Gxrom, NesEvent>;
 
 // The board a cartridge's mapper number names, ready to answer. Throws
-// std::invalid_argument for a mapper that is not built, and for a cartridge whose sizes
-// or layout the named board does not have, naming what it does have.
-[[nodiscard]] Board boardFor(const Cartridge& cartridge);
+// std::invalid_argument for a mapper that is not built, for a cartridge whose sizes or
+// layout the named board does not have, naming what it does have, and for a DIP switch
+// setting on a board that has none. `ramSeed` fills the RAM a board carries of its own,
+// the four-screen boards' nametable RAM, as the machine fills every RAM from it: repeated
+// from its start, an empty seed filling with $00.
+[[nodiscard]] Board boardFor(const Cartridge& cartridge,
+                             std::span<const std::uint8_t> ramSeed = {});
 
 // One CPU cycle on the pins, dispatched to the board held. True when the board decoded
 // the address; false leaves the console's bus as it was.
@@ -483,229 +501,18 @@ bool boardPpuAccess(Board& board, const Cartridge& cartridge, PpuPins& pins,
 
 // The mirroring the board drives on CIRAM A10, for a host that asks by name.
 [[nodiscard]] Mirroring boardMirroring(const Board& board, const Cartridge& cartridge) noexcept;
+
+// Whether the board drives the connector's /IRQ line (NESdev wiki, "Cartridge connector",
+// the pin list), as the CPU samples it at a cycle's end; a board with no IRQ output
+// answers false.
+[[nodiscard]] bool boardIrqAsserted(const Board& board) noexcept;
 ```
 
-The console reaches a board only through the pins.
-
-## NROM
-
-NROM is mapper 0, the board with no mapping logic: 16 KB of PRG ROM repeated across
-`$8000-$FFFF`, or 32 KB, or 8 KB four times; 8 KB of CHR, ROM or RAM, over the pattern tables;
-the mirroring fixed by a solder pad; and a Family BASIC board's PRG RAM at `$6000-$7FFF`, repeated
-to fill the window. A write to the ROM changes nothing (NESdev wiki, "NROM", Banks, Solder pad
-config, Registers and Variants; "Mirroring", Memory Mirroring). `Nrom` holds no state.
-
-```cpp
-struct Nrom {
-  [[nodiscard]] bool operator==(const Nrom&) const noexcept = default;
-};
-
-// The CPU's access on the pins. Answers true when the board decodes the address: a read
-// of $8000-$FFFF drives the PRG ROM byte, a read of $6000-$7FFF drives the PRG RAM byte
-// when the board has RAM, a write to that RAM lands, and a write to the ROM changes
-// nothing. Every other address is nobody's on this board and answers false with `data`
-// untouched.
-bool cpuCycle(Nrom&, const Cartridge& cartridge, CpuPins& pins, std::span<std::uint8_t> prgRam);
-
-// The PPU's access on the pins. Drives the CIRAM lines on every presentation — enabled
-// for $2000-$3FFF, A10 from PPU A11 under horizontal mirroring and PPU A10 under vertical —
-// and answers the pattern tables, $0000-$1FFF, from the CHR ROM or RAM: true for those
-// addresses, false above them. A presentation with neither strobe low, an address alone,
-// moves the CIRAM lines and reads and writes nothing.
-bool ppuAccess(Nrom&, const Cartridge& cartridge, PpuPins& pins, std::span<std::uint8_t> chrRam);
-
-// The mirroring the board is wired for.
-[[nodiscard]] Mirroring mirroring(const Nrom&, const Cartridge& cartridge) noexcept;
-```
-
-### Where an address lands
-
-Each address the board is presented with lands here:
-
-| Address | On NROM |
-|---|---|
-| CPU `$4020-$5FFF` | nothing: the data lines keep their byte |
-| CPU `$6000-$7FFF` | PRG RAM, repeated to fill the window, when the cartridge has any; nothing otherwise |
-| CPU `$8000-$BFFF` | the first 16 KB of PRG ROM |
-| CPU `$C000-$FFFF` | the last 16 KB, or the first again on a 16 KB cartridge; an 8 KB image repeats four times |
-| PPU `$0000-$1FFF` | CHR ROM, or CHR RAM when the header declares no CHR ROM |
-| PPU `$2000-$3FFF` | the console's nametable RAM: `CIRAM /CE` enabled, `CIRAM A10` from PPU A11 under horizontal mirroring and PPU A10 under vertical |
-
-(NESdev wiki, "NROM", Banks; "2A03", 2A03 register map; "Cartridge connector", Signal
-descriptions.) A 16 KB cartridge read
-at both halves of the ROM range:
-
-```cpp
-std::vector<std::uint8_t> image =
-    imageWithHeader({0x4E, 0x45, 0x53, 0x1A, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0});
-image[16] = 0x11;
-const neasant::Cartridge cartridge = neasant::makeCartridge(image);
-neasant::Board board = neasant::boardFor(cartridge);
-std::vector<std::uint8_t> prgRam(cartridge.prgRamBytes);
-neasant::CpuPins low{.address = 0x8000};
-neasant::CpuPins high{.address = 0xC000};
-neasant::boardCpuCycle(board, cartridge, low, prgRam);
-neasant::boardCpuCycle(board, cartridge, high, prgRam);
-// low.data == 0x11 and high.data == 0x11: 16 KB of PRG ROM repeats across $8000-$FFFF
-// neasant::boardMirroring(board, cartridge) == neasant::Mirroring::Horizontal
-```
-
-### Mirroring
-
-The board wires `CIRAM A10` to PPU A11 for horizontal mirroring, so `$2000` and `$2400` reach the
-first kilobyte and `$2800` and `$2C00` the second, the two nametables one above the other; or to
-PPU A10 for vertical mirroring, so `$2000` and `$2800` reach the first and `$2400` and `$2C00` the
-second, side by side. `$3000-$3EFF` repeats `$2000-$2EFF` through the same lines (NESdev wiki,
-"Mirroring", Nametable Mirroring; "Cartridge connector", CIRAM A10).
-
-| PPU address | Horizontal mirroring | Vertical mirroring |
-|---|---|---|
-| `$2000-$23FF` | the first kilobyte | the first kilobyte |
-| `$2400-$27FF` | the first | the second |
-| `$2800-$2BFF` | the second | the first |
-| `$2C00-$2FFF` | the second | the second |
-
-(NESdev wiki, "Mirroring", Nametable Mirroring.) A cartridge with vertical mirroring:
-
-```cpp
-// flags 6 bit 0 set: vertical mirroring
-std::vector<std::uint8_t> image =
-    imageWithHeader({0x4E, 0x45, 0x53, 0x1A, 1, 1, 0x01, 0, 0, 0, 0, 0, 0, 0, 0, 0});
-const neasant::Cartridge cartridge = neasant::makeCartridge(image);
-neasant::Board board = neasant::boardFor(cartridge);
-std::vector<std::uint8_t> chrRam;
-neasant::PpuPins left{.address = 0x2000, .read = true};
-neasant::PpuPins right{.address = 0x2400, .read = true};
-neasant::boardPpuAccess(board, cartridge, left, chrRam);
-neasant::boardPpuAccess(board, cartridge, right, chrRam);
-// left.ciramA10 == false and right.ciramA10 == true: under vertical mirroring CIRAM A10 is
-// PPU A10, so $2000 and $2400 reach the two kilobytes
-```
-
-## UxROM
-
-UxROM is mapper 2, the board with one register: 16 KB banks of PRG ROM, a power of two of
-them from one to 256, the last fixed at `$C000-$FFFF` and the one the register selects at
-`$8000-$BFFF`; 8 KB of CHR, ROM or RAM, over the pattern tables; the mirroring fixed by a
-solder pad; and, on the boards that add it, PRG RAM at `$6000-$7FFF`, repeated to fill the
-window. A write anywhere in `$8000-$FFFF` loads the register (NESdev wiki, "UxROM": Banks,
-Solder pad config, Registers, Hardware and Variants). `Uxrom` holds the register and nothing
-else.
-
-```cpp
-struct Uxrom {
-  // The bank select register: the 16 KB bank at $8000-$BFFF, holding the bits the
-  // cartridge's PRG ROM has banks for (NESdev wiki, "UxROM", Registers: UNROM's register
-  // holds bits 2-0 and UOROM's bits 3-0). 0 at power-on; a reset leaves it, no reset line
-  // reaching the board (NESdev wiki, "Cartridge connector", the pin list).
-  std::uint8_t bank = 0;
-  [[nodiscard]] bool operator==(const Uxrom&) const noexcept = default;
-};
-
-// The CPU's access on the pins. Answers true when the board decodes the address: a read
-// of $8000-$BFFF drives the byte of the selected bank, a read of $C000-$FFFF the byte of
-// the last bank, a write to $8000-$FFFF loads the register with the data lines ANDed
-// with the ROM's byte at that address unless the header's submapper is 1, a read of
-// $6000-$7FFF drives the PRG RAM byte when the cartridge has RAM, and a write to that
-// RAM lands. Every other address is nobody's on this board and answers false with `data`
-// untouched.
-bool cpuCycle(Uxrom& board, const Cartridge& cartridge, CpuPins& pins,
-              std::span<std::uint8_t> prgRam);
-
-// The PPU's access on the pins. Drives the CIRAM lines on every presentation — enabled
-// for $2000-$3FFF, A10 from PPU A11 under horizontal mirroring and PPU A10 under vertical —
-// and answers the pattern tables, $0000-$1FFF, from the CHR RAM or ROM: true for those
-// addresses, false above them. A presentation with neither strobe low, an address alone,
-// moves the CIRAM lines and reads and writes nothing.
-bool ppuAccess(Uxrom&, const Cartridge& cartridge, PpuPins& pins, std::span<std::uint8_t> chrRam);
-
-// The mirroring the board is wired for.
-[[nodiscard]] Mirroring mirroring(const Uxrom&, const Cartridge& cartridge) noexcept;
-```
-
-### The register
-
-The register holds the bits the cartridge's PRG ROM has banks for: the value written is
-ANDed with the bank count less one, so a 128 KB cartridge keeps three bits as UNROM does, a
-256 KB cartridge four as UOROM does, and a 4 MB cartridge all eight. It is 0 at power-on,
-and a reset leaves it as it stands: no reset line reaches the board (NESdev wiki, "UxROM",
-Registers; "Cartridge connector", the pin list). The reset vector is read from the fixed
-bank, so a program never depends on the register before it has written it.
-
-On the boards the "UxROM" page draws, the ROM is enabled by `/ROMSEL` alone, so during a
-write it drives its own byte onto the data lines beside the CPU's and the register takes
-the AND of the two; the ROM's byte is the one a read of that address gives with the
-register as it stands before the write. A NES 2.0 header's submapper names the board:
-1 takes the CPU's byte alone, 2 the AND, and 0, which every iNES header carries, is built
-with the AND, the boards the page draws (NESdev wiki, "UxROM", Registers and Hardware;
-"NES 2.0 submappers", 002). Programs written for the board store each bank number over a
-ROM byte that holds the same number, so the AND passes it unchanged. A 64 KB cartridge
-with the register selecting, the last bank fixed and a bit no bank answers dropped:
-
-```cpp
-// flags 6 $21: mapper 2's low nibble and vertical mirroring; byte 4: four 16 KB banks
-std::vector<std::uint8_t> image =
-    imageWithHeader({0x4E, 0x45, 0x53, 0x1A, 4, 1, 0x21, 0, 0, 0, 0, 0, 0, 0, 0, 0});
-image.resize(16 + 65536 + 8192);
-for (std::size_t bank = 0; bank < 4; ++bank) {
-  image[16 + bank * 16384] = static_cast<std::uint8_t>(0xB0 + bank);  // each bank's first byte
-  image[16 + bank * 16384 + 1] = 0xFF;  // offset 1, which a write through it passes whole
-}
-const neasant::Cartridge cartridge = neasant::makeCartridge(image);
-neasant::Board board = neasant::boardFor(cartridge);
-std::vector<std::uint8_t> prgRam(cartridge.prgRamBytes);
-neasant::CpuPins low{.address = 0x8000};
-neasant::CpuPins high{.address = 0xC000};
-neasant::boardCpuCycle(board, cartridge, low, prgRam);
-neasant::boardCpuCycle(board, cartridge, high, prgRam);
-// low.data == 0xB0 and high.data == 0xB3: bank 0 at power-on, the last bank fixed
-neasant::CpuPins select{.address = 0x8001, .data = 0x01, .write = true};
-neasant::boardCpuCycle(board, cartridge, select, prgRam);
-neasant::boardCpuCycle(board, cartridge, low, prgRam);
-// low.data == 0xB1 and std::get<neasant::Uxrom>(board).bank == 1
-neasant::CpuPins wide{.address = 0xC001, .data = 0x05, .write = true};  // bit 2 has no bank
-neasant::boardCpuCycle(board, cartridge, wide, prgRam);
-// std::get<neasant::Uxrom>(board).bank == 1: the two bits four banks have are kept
-```
-
-The same image with `$05` at bank 0's offset 1, written through under each submapper:
-
-```cpp
-image[16 + 1] = 0x05;
-const neasant::Cartridge conflicting = neasant::makeCartridge(image);  // iNES: submapper 0
-neasant::Board withConflict = neasant::boardFor(conflicting);
-neasant::CpuPins three{.address = 0x8001, .data = 0x03, .write = true};
-neasant::boardCpuCycle(withConflict, conflicting, three, prgRam);
-// std::get<neasant::Uxrom>(withConflict).bank == 1: $03 AND $05, the byte the ROM drives
-
-// A NES 2.0 header naming submapper 1: byte 7 $08, byte 8 $10, byte 11 7 for 8 KB of CHR RAM
-std::vector<std::uint8_t> nes2 = image;
-nes2[5] = 0;
-nes2[7] = 0x08;
-nes2[8] = 0x10;
-nes2[11] = 0x07;
-nes2.resize(16 + 65536);
-const neasant::Cartridge free = neasant::makeCartridge(nes2);
-neasant::Board noConflict = neasant::boardFor(free);
-neasant::boardCpuCycle(noConflict, free, three, prgRam);
-// std::get<neasant::Uxrom>(noConflict).bank == 3: the CPU's byte alone
-```
-
-### Where a UxROM address lands
-
-| Address | On UxROM |
-|---|---|
-| CPU `$4020-$5FFF` | nothing: the data lines keep their byte |
-| CPU `$6000-$7FFF` | PRG RAM, repeated to fill the window, when the cartridge has any; nothing otherwise |
-| CPU `$8000-$BFFF` | the 16 KB bank the register selects; a write loads the register |
-| CPU `$C000-$FFFF` | the last 16 KB bank; a write loads the register |
-| PPU `$0000-$1FFF` | CHR ROM, or CHR RAM when the header declares no CHR ROM |
-| PPU `$2000-$3FFF` | the console's nametable RAM: `CIRAM /CE` enabled, `CIRAM A10` from PPU A11 under horizontal mirroring and PPU A10 under vertical |
-
-(NESdev wiki, "UxROM", Banks and Registers; "2A03", 2A03 register map; "Cartridge
-connector", Signal descriptions.) A 16 KB cartridge is one bank, switchable and fixed alike,
-and reads the same at both halves of the ROM range. The 240p Test Suite runs on this board
-([the PPU page](ppu.md#testing-against-the-programs)).
+The console reaches a board only through the pins. [The boards page](boards.md) is each board's:
+the fifteen mapper numbers built, how the console presents every cycle and every PPU access to
+the board, the submapper each board reads and what an iNES header builds, the bus conflicts, each
+board's registers and where an address lands, what each refuses, and the test programs each
+passes.
 
 ## Gotchas
 
@@ -717,15 +524,13 @@ and reads the same at both halves of the ROM range. The 240p Test Suite runs on 
   RAM in an iNES header; a NES 2.0 header carries what byte 11 says.
 - **Byte 8 at 0 is 8 KB of PRG RAM, battery or not.** A cartridge without the battery flag still
   has the window; `prgRamBytes = 0` in the overrides removes it.
-- **An iNES UxROM cartridge has a PRG RAM window the board lacks.** The board decodes the
-  8 KB byte 8 infers; a program that never touches `$6000-$7FFF` sees no difference, and
-  `prgRamBytes = 0` in the overrides removes it.
 - **A signed tail makes a header archaic.** Only byte 6's nibble names the mapper; the override
   reaches the rest.
 - **The overrides change the cartridge, not the header.** `cartridge.header` is the header as
-  read; `cartridge.mapper` and the rest are what the board is built from.
+  read; `cartridge.mapper`, `cartridge.submapper` and the rest are what the board is built from.
 - **A mirroring override drops the alternative-nametable bit.** The bit's meaning is the
-  mapper's, and NROM and UxROM refuse it unless a mirroring is named.
+  mapper's: the MMC3 takes it as four screens, and every other board refuses it unless a
+  mirroring is named.
 - **Bytes after the CHR area are dropped.** A NES 2.0 miscellaneous ROM area is counted and not
   kept.
 - **The cartridge's RAM sizes sum both halves.** `prgRamBytes` is the volatile and the
@@ -743,7 +548,8 @@ and reads the same at both halves of the ROM range. The 240p Test Suite runs on 
 ## What remains open
 
 What the code does at each point below is fixed and tested; what the hardware does is not settled
-by the documents the cartridge is built from.
+by the documents the cartridge is built from. The boards' open points are on
+[their page](boards.md#what-remains-open).
 
 1. **Flags 6 bit 3 on mapper 0.** The "iNES" and "NES 2.0" pages say the bit's meaning varies by
    mapper and name none for mapper 0; `boardFor` refuses a cartridge that sets it unless the
@@ -755,42 +561,25 @@ by the documents the cartridge is built from.
    and a NES 2.0 shift count the exact size, and the window repeats a smaller RAM to fill it.
 4. **The trainer.** Both header pages place 512 bytes at `$7000`; `makeCartridge` refuses an
    image that carries one.
-5. **Bus conflicts.** The "NROM" page lists them as present and irrelevant to software; a write to
-   the ROM changes nothing and drives nothing back.
-6. **Single-screen and four-screen.** The "Mirroring" page has single-screen as a board's latch or
-   a fixed level and four screens as a board's own RAM; no header names the first, and NROM
-   and UxROM refuse the second.
-7. **The other consoles.** A Vs. System, PlayChoice-10 or extended-console image is refused; the
+5. **The other consoles.** A Vs. System, PlayChoice-10 or extended-console image is refused; the
    NES and Famicom are built.
-8. **UxROM's register at power-on.** No document states it; the register is 0, and the
-   reset vector is read from the fixed bank either way.
-9. **Bus conflicts under submapper 0.** The "NES 2.0 submappers" page leaves submapper 0's
-   behaviour unspecified; the board takes the AND, as the "UxROM" page's circuits do, and a
-   cartridge on the conflict-free variant says so with a NES 2.0 header naming submapper 1.
-10. **UxROM's relatives.** Mappers 94 and 180, UNROM 512's CHR RAM banking and flash, the
-    Camerica variant's lockout circuitry and PRG RAM beyond what the cartridge value carries
-    are not built; `boardFor` refuses the two mapper numbers by name.
 
 ## See also
 
-- [The NES machine](nes-machine.md) — the bus that reaches the board at `$4020-$FFFF` and the
-  save it keeps.
+- [The boards](boards.md) — every board built, its registers, its refusals and its programs, and
+  [what their documents leave open](boards-behavior.md).
+- [The NES machine](nes-machine.md) — the bus that reaches the board and the save it keeps.
 - [The PPU](ppu.md) — the accesses the board sees on its PPU side.
 
 ## Where to look
 
 - `include/neasant/nes/cartridge.h` — the header, the cartridge, the overrides, the pins.
 - `include/neasant/nes/board.h` — the board variant, `boardFor` and the dispatch.
-- `include/neasant/mappers/nrom.h` — NROM.
-- `include/neasant/mappers/uxrom.h` — UxROM.
 - `src/nes/cartridge.cpp` — the header reader and `makeCartridge`'s refusals.
 - `src/nes/board.cpp` — `boardFor`'s refusals and the dispatch.
-- `src/mappers/nrom.cpp` — NROM on both pin sets.
-- `src/mappers/uxrom.cpp` — UxROM on both pin sets.
-- `tests/nes/cartridge_test.cpp` — the suite.
-- `tests/nes/uxrom_test.cpp` — UxROM's suite, with the 240p Test Suite booted and its patterns.
+- `tests/nes/cartridge_test.cpp` — the suite, with NROM on the pins.
 
 ## Sources
 
-- **NESdev wiki** — the pages "iNES", "NES 2.0", "NES 2.0 submappers", "NROM", "UxROM",
-  "Mirroring", "Cartridge connector" and "2A03", at `https://www.nesdev.org/wiki/`.
+- **NESdev wiki** — the pages "iNES", "NES 2.0", "NROM", "Mirroring", "Cartridge connector",
+  "PPU rendering", "CPROM", "INES Mapper 119" and "NES-EVENT", at `https://www.nesdev.org/wiki/`.

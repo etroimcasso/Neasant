@@ -4,8 +4,9 @@
 console decodes it, the 2 KB of work RAM and the open bus, the PPU's register file and frame
 ([its own page](ppu.md)), the APU ([its own page](apu.md)), the two controller ports, the DMA
 unit on the CPU's RDY line, and the cartridge on its board behind the pins
-([its own page](nes-cartridge.md)). A host builds a machine from one config value, steps it a
-machine cycle or a master-cycle budget at a time, holds the whole mutable machine as one
+([the cartridge page](nes-cartridge.md), [the boards page](boards.md)). A host builds a machine
+from one config value, steps it a machine cycle or a master-cycle budget at a time, holds the
+whole mutable machine as one
 state value, is told about the bus, the save and the picture through three observers it sets,
 and drains the sound as frames.
 
@@ -154,10 +155,16 @@ struct NesConfig {
   std::span<const std::uint8_t> ramSeed{};
   // Overrides on the header, each taken when set (CartridgeOverrides in cartridge.h).
   std::optional<std::uint16_t> mapper{};
+  std::optional<std::uint8_t> submapper{};
   std::optional<Mirroring> mirroring{};
   std::optional<std::size_t> prgRamBytes{};  // 0 for none
   std::optional<std::size_t> chrRamBytes{};  // 0 for none
   std::optional<bool> battery{};
+  // The DIP switches of a board that has them (NES-EVENT: four, bit 0 switch A to bit 3
+  // switch D, a set bit a closed switch); empty takes the board's own setting, the
+  // tournament's on NES-EVENT (nes_event.h). A value on a board without switches is
+  // refused.
+  std::optional<std::uint8_t> dipSwitches{};
 };
 ```
 
@@ -190,8 +197,12 @@ struct NesConfig {
 - `ramSeed` is the pattern every RAM is filled with at power-on, repeated from its start, empty
   for all `$00`; the hardware leaves RAM unreliable (NESdev wiki, "CPU power up state", RAM
   contents; "PPU power up state").
-- The five overrides, `mapper` to `battery`, stand over the header's values, each taken when set
-  ([the cartridge page's overrides](nes-cartridge.md#the-overrides)).
+- The six overrides, `mapper` to `battery`, stand over the header's values, each taken when set
+  ([the cartridge page's overrides](nes-cartridge.md#the-overrides)); `submapper` names a board's
+  wiring or revision where an iNES header cannot
+  ([the boards page](boards.md#the-submapper-and-the-overrides)).
+- `dipSwitches` sets a board's DIP switches, empty taking the board's own setting; NES-EVENT has
+  four ([the boards page](boards.md#nes-event)), and a value for any other board is refused.
 
 Two machines built from equal configs are equal values before their first cycle and after any
 number of equal budgets ([Determinism](#determinism)).
@@ -212,8 +223,9 @@ fields are checked first, then the image, then the board:
 | a header with a trainer | `a trainer is not supported` |
 | a Vs. System, PlayChoice-10 or extended-console image | `a Vs. System image is not supported; NES and Famicom images are`, and likewise for the other two |
 | an image shorter than its header's sizes | `the image is 16384 bytes short of the header's sizes` |
-| a mapper the registry does not hold | `mapper 4 is not built; NROM (0) and UxROM (2) are` |
-| a cartridge its board cannot carry | the board's refusal, naming the figure ([the cartridge page](nes-cartridge.md#what-is-refused)) |
+| a mapper the registry does not hold | `mapper 255 is not built; the boards built are 0 (NROM), 1 (MMC1), 2 (UxROM), 3 (CNROM), 4 (MMC3), 7 (AxROM), 9 (MMC2), 10 (MMC4), 11 (Color Dreams), 13 (CPROM), 34 (BNROM), 66 (GxROM), 105 (NES-EVENT), 118 (TxSROM), 119 (TQROM)` |
+| `dipSwitches` on a board without switches | `mapper 0 has no DIP switches; NES-EVENT, mapper 105, has four` |
+| a cartridge its board cannot carry | the board's refusal, naming the figure ([the boards page](boards.md#what-is-refused)) |
 
 A message carries the figure the config or the image holds; the figures above are one case each.
 Two of the refusals:
@@ -226,9 +238,9 @@ try {
   // refusal.what() is "PAL and Dendy are not built; NTSC is"
 }
 try {
-  neasant::Nes mmc3(neasant::NesConfig{.rom = image, .mapper = 4});
+  neasant::Nes unbuilt(neasant::NesConfig{.rom = image, .mapper = 255});
 } catch (const std::invalid_argument& refusal) {
-  // refusal.what() is "mapper 4 is not built; NROM (0) and UxROM (2) are"
+  // refusal.what() starts "mapper 255 is not built; the boards built are 0 (NROM), 1 (MMC1)"
 }
 ```
 
@@ -249,10 +261,13 @@ through one decode:
 | `$4016` | a write is the controllers' strobe; a read is port one |
 | `$4017` | a write is the APU's frame counter ([the APU page](apu.md#a-write-to-4017)); a read is port two |
 | `$4018-$401F` | nothing on a retail console: a read answers the open bus, a write lands nowhere |
-| `$4020-$FFFF` | the cartridge's board: on NROM, PRG RAM at `$6000-$7FFF` when the cartridge has any, PRG ROM at `$8000-$FFFF`, and the open bus elsewhere ([the cartridge page](nes-cartridge.md#where-an-address-lands)) |
+| `$4020-$FFFF` | the cartridge's board: on NROM, PRG RAM at `$6000-$7FFF` when the cartridge has any, PRG ROM at `$8000-$FFFF`, and the open bus elsewhere ([the boards page](boards.md#where-an-address-lands)) |
 
-(NESdev wiki, "CPU memory map"; "2A03", 2A03 register map.) A store through one copy of work RAM
-reads back through another:
+(NESdev wiki, "CPU memory map"; "2A03", 2A03 register map.) The board is presented every cycle's
+address, data and R/W whatever the decode, as the connector carries them; below `$4020` the
+console's own device answers and the board's return is not read back, so a board that counts
+cycles or writes counts them all ([the boards page](boards.md#how-the-console-reaches-a-board)).
+A store through one copy of work RAM reads back through another:
 
 ```cpp
 // LDA #$5A; STA $0801; LDA $0001
@@ -298,7 +313,8 @@ at a time. The machine's part is where the chip meets the console:
   dots that follow it, and is told the cycle's half, `state().apuPhase`, which the config's
   `apuPhase` seeds and every cycle toggles ([A machine cycle](#a-machine-cycle)).
 - **The interrupt.** The chip's IRQ output, the frame interrupt's and the DMC's together,
-  drives the CPU's IRQ line at the end of every cycle.
+  drives the CPU's IRQ line at the end of every cycle, beside the board's IRQ output
+  ([the boards page](boards.md#how-the-console-reaches-a-board)).
 - **The sample fetch.** The DMC's reader asks and the DMA unit fetches, halting the CPU on
   its RDY line ([OAM DMA and the DMC's fetch](#oam-dma-and-the-dmcs-fetch)).
 - **The frames.** After each tick the chip's output moves on a cycle, the mixer's level
@@ -367,8 +383,8 @@ budgets.
 
 Inside one cycle the order is fixed: the PPU runs the dots whose master cycle falls before M2
 rises, the cycle's one bus access lands, the PPU runs the dots that fall after it, the APU ticks
-and its output moves on a cycle, the CPU samples the PPU's NMI output and the APU's IRQ output,
-and the counters move. M2 is low
+and its output moves on a cycle, the CPU samples the PPU's NMI output and the IRQ line, the APU's
+output or the board's, and the counters move. M2 is low
 for the first 9/24 of the cycle and high for the rest, four and a half master cycles in (NESdev
 wiki, "CPU pinout", M2), and the console decodes the PPU's ports while M2 is high (NESdev wiki,
 "Open bus behavior", Electrical basis), so a dot at master offset 0–4 of the cycle ticks before
@@ -464,6 +480,7 @@ value, and everything else keeps what it held:
 | the frames not yet drained | discarded |
 | the picture in progress | dropped: the first picture begun after the reset is the next handed over |
 | the PPU | `$2000`, `$2001`, the temporary address, the fine X scroll, the write toggle and the read buffer cleared; the counter at dot 0 of scanline 0 of an even frame; the warm-up window open; the vertical-blank flag, the OAM address, the current address, the I/O bus and the memories kept ([the PPU page](ppu.md#the-reset-line)) |
+| the board | what it held: no reset line reaches the cartridge ([the boards page](boards.md#how-the-console-reaches-a-board)) |
 | work RAM, PRG RAM, CHR RAM, the open bus, the strobe, the shift registers, the pads, the master counters, the observers | what they held |
 
 (NESdev wiki, "CPU power up state", CPU and APU; "APU", Status; "CPU pinout", /RST; "PPU power up
@@ -1061,7 +1078,7 @@ struct NesState {
   // toggles every machine cycle (NESdev wiki, "DMA", Cadence).
   std::uint8_t apuPhase = 0;
   // The APU: its frame counter, its length counters, its channels, its status, its IRQ
-  // line and its output's place in the sample under way.
+  // line, its output stage and its output's place in the sample under way.
   ApuState apu{};
   PpuState ppu{};
   // The cartridge's PRG RAM and CHR RAM, each sized at construction from the header or
@@ -1181,10 +1198,10 @@ at `$6001-$6003` and their text from `$6004`, read out of `state().prgRam`; the 
 `state().ppu.ciram`, the two 2005 sets as a result code, `$01` a pass. A program that asks for
 the reset button gets the reset line seven frames later.
 
-Of the CPU's 36, 32 pass and four, the multi-test builds on mapper 1 whose sub-tests run from the
-singles, register and skip naming the mapper. `cpu_dummy_reads` names mapper 3 with one bank and
-runs as NROM under the config's mapper override. `test_cpu_exec_space_apu` passes with the
-cartridge range from `$4020` floating as NROM leaves it.
+All 36 of the CPU's pass. The four multi-test builds run on MMC1 and `cpu_dummy_reads` on CNROM
+with its one bank of CHR ([the boards page](boards.md#testing-against-the-programs)).
+`test_cpu_exec_space_apu` passes with the cartridge range from `$4020` floating as NROM leaves
+it.
 
 The repository is reference data and is not vendored. Point the build at a local clone:
 
@@ -1207,9 +1224,8 @@ The hand-derived suites, by executable:
 
 - `nes_cartridge_test` — both header formats byte by byte, the cartridge value and its
   overrides, every refusal by its message, and NROM on the pins.
-- `nes_uxrom_test` — UxROM on the pins and on the machine, the 240p Test Suite booted to its
-  credits screen, and its patterns driven through the pads and compared against the suite's
-  source ([the PPU page](ppu.md#testing-against-the-programs)).
+- The boards' nine suites, `nes_mmc1_test` to `nes_nes_event_test` with `nes_uxrom_test` and its
+  240p Test Suite, are on [their page](boards.md#testing-against-the-programs).
 - `nes_machine_test` — construction and its refusals, the reset sequence, the budget and its
   overshoot, the bus decode with open bus, the reset line, snapshot and restore, and the clock
   values.
@@ -1301,8 +1317,9 @@ The APU's open points are on [its page](apu.md#what-remains-open).
 
 - [The 6502 core](6502-cpu.md) — the instruction set the machine steps, and the cycle kinds every
   access carries.
-- [The cartridge](nes-cartridge.md) — the header, the pins and the board the bus reaches at
-  `$4020-$FFFF`.
+- [The cartridge](nes-cartridge.md) — the header, the cartridge value and the pins.
+- [The boards](boards.md) — every board the bus presents its cycles to, and [what their
+  documents leave open](boards-behavior.md).
 - [The PPU](ppu.md) — the ports at `$2000-$2007`, the frame, the picture and the NMI, and
   [what its documents leave open](ppu-behavior.md).
 - [The APU](apu.md) — the chip `state().apu` holds, a cycle at a time, and [what its documents
@@ -1315,6 +1332,8 @@ The APU's open points are on [its page](apu.md#what-remains-open).
 - `include/neasant/nes/video_frame.h` — the picture's size, a dot's layout, `VideoFrame` and
   `FrameObserver`.
 - `include/neasant/nes/clock.h` — `Region`, `ConsoleClock` and `FrameDeadline`.
+- `include/neasant/nes/board.h` — the board `state().board` holds and the dispatch the machine
+  calls, which [the boards page](boards.md#the-surface) lists.
 - `include/neasant/apu/apu.h` — `ApuState` and the functions the machine calls, which
   [the APU page](apu.md#the-surface) lists.
 - `src/nes/nes.cpp` — the button names, construction, the decode, the bus with open bus, the
