@@ -11,8 +11,10 @@
 
 #include "neasant/nes/nes.h"
 
+#include <array>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -40,11 +42,25 @@ struct RomResult {
   std::uint64_t frames = 0;
 };
 
+// A bus observer keeping every byte the CPU writes to $6000-$7FFF, for a program on a
+// board that decodes nothing there: the memory report the program writes reaches no
+// RAM on the console, and this holds what the window would have held (the suites'
+// readmes, "Output at $6000").
+struct ReportWindow final : BusObserver {
+  std::array<std::uint8_t, 8192> bytes{};
+  void access(const BusAccess& access) override;
+};
+
 // Runs the machine one frame at a time, 357 368 master cycles each, until the program
 // reports or `guardFrames` have run. A program that asks for the reset button gets the
 // reset line seven frames after it asks, 116.5 ms at the console's rate, and runs on;
 // a second request counts only after the program has reported itself running again.
 [[nodiscard]] RomResult runUntilResult(Nes& machine, Report report, std::uint64_t guardFrames);
+
+// Runs the machine as above, the memory report read from `memory` in place of the
+// cartridge's PRG RAM.
+[[nodiscard]] RomResult runUntilResult(Nes& machine, Report report, std::uint64_t guardFrames,
+                                       std::span<const std::uint8_t> memory);
 
 // The text on the console's screen: the 32 by 30 tiles of the nametable at $2000, each
 // tile index read as its character code, a row ending at its last character that is

@@ -1267,9 +1267,10 @@ the config's defaults and run a frame at a time until it reports, as
 repository collects them, 47 ROM files, and Fiskbit's two `dmc_dma_start_test` programs and
 Damian Yerrick's `dpcmletterbox` from their own archives.
 
-Of the APU's 47, 41 pass; `apu_test.nes` and `cpu_interrupts.nes`, the multi-test builds on mapper
-1, skip naming the mapper; `dmc_tests`'s four, which carry no readme or source, skip naming the
-description they lack. `dma_2007_read` and `double_2007_read` print the CRCs their sources list by
+Of the APU's 47, 43 pass; `apu_test.nes` and `cpu_interrupts.nes`, the multi-test builds, run
+on MMC1 ([the boards page](boards.md#testing-against-the-programs)), `cpu_interrupts.nes` on five
+banks; `dmc_tests`'s four, which carry no readme or source, skip naming the description they
+lack. `dma_2007_read` and `double_2007_read` print the CRCs their sources list by
 alignment, `5E3DF9C4` and `85CFD627` under alignments 0, 1 and 3 and `159A7A8F` and `F018C287` under
 2, under either half ([the PPU page](ppu.md#the-pins)). `dpcmletterbox`, whose NMI handler waits for
 the sprite 0 hit at the top of the picture and then times the frame by the DMC's interrupt, takes

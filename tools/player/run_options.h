@@ -20,12 +20,15 @@
 // newline: the option list, then the program's name and what was wrong, last; its code
 // is 2.
 
+#include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
 #include <variant>
 
+#include "neasant/nes/cartridge.h"
 #include "player/display.h"
 
 namespace neasant::player {
@@ -40,6 +43,14 @@ struct RunOptions {
   unsigned scale = 3u;        // --scale: the window, in multiples of the picture; never 0
   bool quiet = false;         // --quiet: the status lines held back
   bool mute = false;          // --mute: no playback device is opened; the frames are drained and dropped
+  // The header's overrides, each taken into the machine's config when given and into
+  // nothing else (CartridgeOverrides in cartridge.h).
+  std::optional<std::uint16_t> mapper{};      // --mapper N: the board, whatever the header names
+  std::optional<std::uint8_t> submapper{};    // --submapper N: the board's wiring or revision
+  std::optional<Mirroring> mirroring{};       // --mirroring h|v|a|b|4
+  std::optional<std::size_t> prgRamBytes{};   // --prg-ram BYTES; 0 for none
+  std::optional<std::size_t> chrRamBytes{};   // --chr-ram BYTES; 0 for none
+  std::optional<bool> battery{};              // --battery on|off: whether a save is kept
 };
 
 // The largest scale the parser accepts: the window at it is 2 147 483 392 pixels across,
@@ -50,6 +61,14 @@ inline constexpr unsigned kMaxScale = 8388607u;
 // (secondsToMasterCycles, display.h) at the NTSC clock is then the largest a 64-bit count
 // holds.
 inline constexpr std::uint64_t kMaxSeconds = 78081456396ull;
+
+// The largest mapper number a NES 2.0 header names: twelve bits (NESdev wiki, "NES 2.0",
+// byte 8).
+inline constexpr std::uint16_t kMaxMapper = 4095;
+
+// The most RAM a NES 2.0 header can declare for one memory: two fields of 64 << 15 bytes
+// (NESdev wiki, "NES 2.0", bytes 10 and 11).
+inline constexpr std::size_t kMaxRamBytes = 4194304;
 
 // What the tool prints for a command line it refuses, and the code it exits with.
 struct Refusal {

@@ -826,7 +826,7 @@ access below the palette on the PPU pins, drives the two CIRAM lines, and answer
 itself when it decodes the address; the console's RAM answers when the board enables it; an
 address neither answers reads as its own low byte (NESdev wiki, "Open bus behavior", PPU open
 bus). Under NROM the nametables fall as
-[the cartridge page's mirroring table](nes-cartridge.md#mirroring) says. `state().ciram` is the
+[the boards page's mirroring table](boards.md#mirroring) says. `state().ciram` is the
 console's 2 KB, and `state().oam` the 256 bytes of object attribute memory, reached through
 `$2003` and `$2004`.
 
@@ -1939,10 +1939,10 @@ booted on a machine built from a config value and run a frame at a time until it
 `oam_stress`, and Bisqwit's and blargg's `ppu_read_buffer`, as the
 `christopherpow/nes-test-roms` repository collects them, 27 ROM files.
 
-Of the 27, 25 pass. `ppu_vbl_nmi.nes`, the multi-test build on mapper 1, skips naming the
-mapper, and `test_ppu_read_buffer.nes`, on mapper 3 with four banks of CHR, skips naming its
-mapper. `ppu_vbl_nmi` and `vbl_nmi_timing` time the flag, the NMI and the odd frame's skipped
-dot to one PPU clock, and their readmes say the console fails some of them after some resets;
+All 27 pass. `ppu_vbl_nmi.nes`, the multi-test build, runs on MMC1, and
+`test_ppu_read_buffer.nes` on CNROM with four banks of CHR
+([the boards page](boards.md#testing-against-the-programs)). `ppu_vbl_nmi` and
+`vbl_nmi_timing` time the flag, the NMI and the odd frame's skipped dot to one PPU clock, and their readmes say the console fails some of them after some resets;
 they pass under alignment 0, the config's default. `02-vbl_set_time` is also run under
 alignments 1 to 3, where it prints the row its readme gives for those resets.
 `power_up_palette` compares the palette at power-on with its author's console's, so its
@@ -1976,7 +1976,7 @@ source, skips naming it. `oam_flicker_test` is read from the directory `NEASANT_
 names ([the APU page](apu.md#testing-against-the-programs)).
 
 The 240p Test Suite, Damian Yerrick's NES port of Artemio Urbina's suite, runs on UxROM
-([the cartridge page](nes-cartridge.md#uxrom)) and is driven from power-on through its menu
+([the boards page](boards.md#uxrom)) and is driven from power-on through its menu
 to each still pattern with a whole pad a frame; the picture is then compared position by
 position against a derivation from the suite's own source, its rectangle lists through its
 fill engine, the palettes and pattern bytes each screen writes, and its standard tile sheet.

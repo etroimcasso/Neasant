@@ -80,14 +80,144 @@ neasant_add_test(nes_cartridge_test nes/cartridge_test.cpp)
 # the open bus below it, CHR RAM and ROM, the CIRAM lines under each mirroring; on the
 # machine a program switching banks through the register, a snapshot carrying it and a
 # reset keeping it; and the 240p Test Suite booted to its credits screen, its register,
-# its two ports, its palette and its text tilemap read out of the state. The clone's two
-# builds register and skip, one with no source and one naming BNROM. NEASANT_NES_TEST_ROMS
+# its two ports, its palette and its text tilemap read out of the state, and the suite's
+# BNROM build drawing the screen its UxROM build draws. The clone's UxROM build registers
+# and skips, having no source. NEASANT_NES_TEST_ROMS
 # as the CPU programs' test takes it; NEASANT_240P_SUITE_DIR with NEASANT_REQUIRE_240P_SUITE
 # on the same terms. The harness and the authored-image helpers are the machine tests'.
 neasant_add_test(nes_uxrom_test nes/uxrom_test.cpp nes/rom_harness.cpp)
 target_compile_definitions(nes_uxrom_test PRIVATE
   NEASANT_NES_TEST_ROMS="${NEASANT_NES_TEST_ROMS}"
   NEASANT_240P_SUITE_DIR="${NEASANT_240P_SUITE_DIR}")
+
+# MMC1, mapper 1, on the pins: boardFor's acceptance of every shape and its refusals by
+# message, the serial port's five writes and the register bits 14-13 of the address
+# select, the bit 7 reset, the write ignored on the cycle after a write, the PRG bank
+# modes, the CHR modes and the bits the CHR has, the arrangement on the CIRAM lines, the
+# PRG RAM window under both enables and the SNROM enable following PPU A12, SUROM's
+# outer bank and SOROM's, SXROM's and SZROM's RAM banks, the submapper in the cartridge
+# value, single-screen refused on the fixed boards, the IRQ query; on the machine a
+# program loading the registers, a read-modify-write landing one bit, the board seeing
+# a cycle below the cartridge, the save under the enable, a snapshot and a reset;
+# Bregalad's mmc1_a12 program with its enable following the chip's fetches and
+# Cadaver's scroll demo on one bank, parked in its wait for the NMI the PPU's warm-up
+# window withholds, both from NEASANT_NES_TEST_ROMS on the CPU programs' terms. The
+# harness and the authored-image helpers are the machine tests'.
+neasant_add_test(nes_mmc1_test nes/mmc1_test.cpp nes/rom_harness.cpp)
+target_compile_definitions(nes_mmc1_test PRIVATE
+  NEASANT_NES_TEST_ROMS="${NEASANT_NES_TEST_ROMS}")
+
+# CNROM, mapper 3, on the pins: boardFor's acceptance of every shape and its refusals by
+# message, mapper 185 and the chip-select submappers refused by name, the latch at
+# power-on and under a write anywhere in $8000-$FFFF, the bits it keeps for 8 to 128 KB
+# of CHR ROM, the bus conflict's AND under submappers 0 and 2 and its absence under 1,
+# 16 KB of PRG ROM repeated, the CHR banks on the PPU pins with the ROM unwritable, the
+# PRG RAM window nobody's but on Namco's 2 KB board, the CIRAM lines under each
+# mirroring, the IRQ query; on the machine a program selecting banks through ROM bytes
+# holding their numbers and reading them through $2007, the open bus the undecoded
+# window answers, a snapshot and a reset. The authored-image helpers are the machine
+# tests'.
+neasant_add_test(nes_cnrom_test nes/cnrom_test.cpp)
+
+# MMC3, mapper 4, on the pins: boardFor's acceptance of every shape and its refusals by
+# message, the MC-ACC and T9552 submappers refused by name, the bank select and bank data
+# ports loading each register with the bits it keeps, the two PRG windows swapped by the
+# mode bit over the two fixed banks, the CHR halves swapped by the inversion bit over ROM
+# and over RAM, the PRG RAM window under the protect register's enable and
+# write-protection bits, the CIRAM lines following the nametable register and the pad
+# under submapper 2, the A12 filter counting CPU cycles low on the pins, the counter
+# reloading, counting down and raising the output under both revisions, the reload flag's
+# block after a reload, the output held until acknowledged; on the machine a program
+# banking through the windows, the interrupt reaching the CPU through $2006, the counter
+# clocked once a line by the sprite fetches, a snapshot and a reset keeping the pending
+# interrupt; and blargg's eighteen MMC3 programs, each under the submapper its revision
+# names, the memory reports caught on the bus and the 2005 suite's read from the screen,
+# with two run under the other revision for the failure they report. NEASANT_NES_TEST_ROMS
+# and NEASANT_REQUIRE_NES_TEST_ROMS as the CPU programs' test takes them. The harness and
+# the authored-image helpers are the machine tests'.
+neasant_add_test(nes_mmc3_test nes/mmc3_test.cpp nes/rom_harness.cpp)
+target_compile_definitions(nes_mmc3_test PRIVATE
+  NEASANT_NES_TEST_ROMS="${NEASANT_NES_TEST_ROMS}")
+
+# The MMC3's wirings on the pins and on the machine: TxSROM, mapper 118, bit 7 of each
+# CHR bank register driving CIRAM A10 for the nametable in its slot with the register at
+# $A000 bypassed and the arrangement named from the four slots; TQROM, mapper 119, bit 6
+# of each register selecting the 8 KB of CHR RAM over the ROM for its slot and the
+# parser carrying that RAM for an iNES header; the four-screen boards answering every
+# nametable from the board's own 4 KB, seeded with every RAM and carried in the value;
+# the MMC6 under submapper 1, its kilobyte at $7000-$7FFF enabled by bit 5 of the bank
+# select and gated in two halves by the protect register's four bits, its counter the
+# alternate revision's, with blargg's 6-MMC6 program passing under it; boardFor's
+# acceptance of each shape and its refusals by message, the mapper-255 message naming
+# the two new mappers, and a mirroring of Other refused on every board; on the machine a
+# program reaching four nametables, TxSROM's nametables following the bank registers,
+# TQROM's RAM taking the data port's writes, an MMC6 cartridge's save in its kilobyte,
+# and the config's overrides building each wiring as the player's switches do.
+# NEASANT_NES_TEST_ROMS and NEASANT_REQUIRE_NES_TEST_ROMS as the CPU programs' test takes
+# them. The harness and the authored-image helpers are the machine tests'.
+neasant_add_test(nes_mmc3_boards_test nes/mmc3_boards_test.cpp nes/rom_harness.cpp)
+target_compile_definitions(nes_mmc3_boards_test PRIVATE
+  NEASANT_NES_TEST_ROMS="${NEASANT_NES_TEST_ROMS}")
+
+# AxROM, mapper 7, on the pins: boardFor's acceptance of every shape and its refusals by
+# message, the register at power-on and under a write anywhere in $8000-$FFFF, the 32 KB
+# bank's bits for 32 to 256 KB of PRG ROM and bit 4 as the nametable page on the CIRAM
+# lines, the bus conflict's AND under submapper 2 and its absence under 0 and 1, the
+# AND over the bank in effect, the CHR RAM on the PPU pins, the PRG RAM window nobody's,
+# the arrangement answered from the register with the header's bit ignored, the IRQ
+# query, the library's shapes; on the machine a program switching banks and the page
+# through the register from every bank, the page reaching the nametables through the
+# data port, the open bus the undecoded window answers, a snapshot and a reset. The
+# authored-image helpers are the machine tests'.
+neasant_add_test(nes_axrom_test nes/axrom_test.cpp)
+
+# MMC2, mapper 9, and MMC4, mapper 10, on the pins: boardFor's acceptance of every shape
+# and its refusals by message, the registers at power-on and loaded from their ranges
+# with $8000-$9FFF reaching none, the switched PRG bank over the fixed banks with the
+# register's bits kept and the ROM wrapped, the four CHR registers selecting 4 KB banks
+# under the two latches, a read of a trigger address answering the old bank's byte and
+# then moving its latch, the MMC2's latch 0 on one address a bank and the MMC4's on the
+# whole range, an address alone, a write and a nametable address moving nothing, the
+# mirroring register on the CIRAM lines with the header's bit ignored, the PRG RAM
+# window nobody's on the MMC2 and decoded on the MMC4, the IRQ query, the library's
+# shapes; on the machine a program loading the registers and moving a latch through the
+# data port, the trigger tile drawn from the old bank and the tile after it from the new
+# on the MMC2's top row alone and on the MMC4's every row, a sprite's fetch moving
+# latch 1, the empty slots' fetches under 8x16 sprites moving it at a line's end, the
+# MMC4's save, a snapshot and a reset. The harness and the authored-image helpers are
+# the machine tests'.
+neasant_add_test(nes_mmc2_test nes/mmc2_test.cpp nes/rom_harness.cpp)
+
+# The four discrete latches, Color Dreams (mapper 11), CPROM (13), BNROM (34) and GxROM
+# (66), on the pins: boardFor's acceptance of every shape and its refusals by message,
+# NINA-001 refused by its CHR size and its submapper, each register at power-on and
+# under a write anywhere in $8000-$FFFF with the bits each field keeps and the banks the
+# ROMs have, the bus conflict's AND by submapper on Color Dreams and always on the other
+# three, the AND over the bank in effect, the CHR ROM banks and CPROM's fixed and banked
+# pages of CHR RAM on the PPU pins, the PRG RAM window nobody's, the arrangement from
+# the solder pad or CPROM's vertical wiring on the CIRAM lines, the IRQ query, the
+# library's shapes; on the machine a program on each board switching its banks and
+# reading them through the bus and the data port, the open bus the undecoded window
+# answers, a snapshot and a reset on each. The authored-image helpers are the machine
+# tests'.
+neasant_add_test(nes_discrete_test nes/discrete_test.cpp)
+
+# NES-EVENT, mapper 105, on the pins: boardFor's acceptance of the cartridge's shape and
+# its refusals by message, the DIP switches refused above four bits and on every other
+# board, the MMC1's serial port loading the four registers with the bit 7 reset and the
+# write ignored on the cycle after a write, the first chip's first 32 KB locked at
+# power-on with the MMC1's PRG A14 still reaching both chips, the lock opened by a rise
+# of the board's bit 4, bit 3 selecting the second chip under the MMC1's modes or a
+# 32 KB bank of the first chip by bits 2-1, the CHR RAM unbanked, the PRG RAM window
+# under bit 4 of the PRG bank register alone, the timer counting every CPU cycle while
+# bit 4 is clear and held at zero while it is set, the IRQ raised at the switches'
+# value and held until the bit is set, the lines following PPU A12 in 4 KB CHR mode,
+# the arrangement on the CIRAM lines, the value; on the machine a program unlocking and
+# banking through the port with the timer's count pinned to the cycle, the timer's
+# interrupt reaching the CPU and acknowledged by its handler, the switches from the
+# config and refused on another board, a snapshot and a reset. The authored-image
+# helpers are the machine tests'.
+neasant_add_test(nes_nes_event_test nes/nes_event_test.cpp)
 
 # The machine around the core: construction from a config value and its refusals, one
 # CPU cycle a step with the reset sequence over the first seven, the master-cycle budget
@@ -318,8 +448,9 @@ target_compile_definitions(picture_test PRIVATE
 # hundred of the console's, the frames' deadlines against the machine's own, the sample
 # rate a held run tells its device, the pacing under each --vsync choice, the window's
 # size, a rate as text and a run's length in master cycles; and the command line, every
-# option read, the help, and each refusal by its text and exit code. Nothing here opens a
-# window or a device, so every case runs on a runner with no display.
+# option read, the six header overrides among them, the help, and each refusal by its text
+# and exit code. Nothing here opens a window or a device, so every case runs on a runner
+# with no display.
 neasant_add_test(player_display_test tools/player_display_test.cpp)
 target_link_libraries(player_display_test PRIVATE neasant_player)
 

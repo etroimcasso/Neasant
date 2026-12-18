@@ -1,11 +1,22 @@
 #pragma once
 
 // The board a cartridge is on, as one value. Every board is a struct holding its own
-// state, and `Board` is the variant over them; a board is added by declaring its struct
-// and its three functions in its own header and naming it here. The console reaches a
+// state, and `Board` is the variant over them; a board is added by declaring its struct,
+// its three functions and its IRQ query in its own header and naming it here. The console reaches a
 // board only through the pins (cartridge.h): each CPU cycle and each PPU access is
 // presented as it happens, and the board answers on the lines.
 
+#include "neasant/mappers/axrom.h"
+#include "neasant/mappers/bnrom.h"
+#include "neasant/mappers/cnrom.h"
+#include "neasant/mappers/color_dreams.h"
+#include "neasant/mappers/cprom.h"
+#include "neasant/mappers/gxrom.h"
+#include "neasant/mappers/mmc1.h"
+#include "neasant/mappers/mmc2.h"
+#include "neasant/mappers/mmc3.h"
+#include "neasant/mappers/mmc4.h"
+#include "neasant/mappers/nes_event.h"
 #include "neasant/mappers/nrom.h"
 #include "neasant/mappers/uxrom.h"
 #include "neasant/nes/cartridge.h"
@@ -16,12 +27,17 @@
 
 namespace neasant {
 
-using Board = std::variant<Nrom, Uxrom>;
+using Board = std::variant<Nrom, Mmc1, Uxrom, Cnrom, Mmc3, Axrom, Mmc2, Mmc4, ColorDreams, Cprom,
+                           Bnrom, Gxrom, NesEvent>;
 
 // The board a cartridge's mapper number names, ready to answer. Throws
-// std::invalid_argument for a mapper that is not built, and for a cartridge whose sizes
-// or layout the named board does not have, naming what it does have.
-[[nodiscard]] Board boardFor(const Cartridge& cartridge);
+// std::invalid_argument for a mapper that is not built, for a cartridge whose sizes or
+// layout the named board does not have, naming what it does have, and for a DIP switch
+// setting on a board that has none. `ramSeed` fills the RAM a board carries of its own,
+// the four-screen boards' nametable RAM, as the machine fills every RAM from it: repeated
+// from its start, an empty seed filling with $00.
+[[nodiscard]] Board boardFor(const Cartridge& cartridge,
+                             std::span<const std::uint8_t> ramSeed = {});
 
 // One CPU cycle on the pins, dispatched to the board held. True when the board decoded
 // the address; false leaves the console's bus as it was.
@@ -36,5 +52,10 @@ bool boardPpuAccess(Board& board, const Cartridge& cartridge, PpuPins& pins,
 
 // The mirroring the board drives on CIRAM A10, for a host that asks by name.
 [[nodiscard]] Mirroring boardMirroring(const Board& board, const Cartridge& cartridge) noexcept;
+
+// Whether the board drives the connector's /IRQ line (NESdev wiki, "Cartridge connector",
+// the pin list), as the CPU samples it at a cycle's end; a board with no IRQ output
+// answers false.
+[[nodiscard]] bool boardIrqAsserted(const Board& board) noexcept;
 
 }  // namespace neasant

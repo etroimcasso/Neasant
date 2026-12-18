@@ -56,6 +56,18 @@ std::string helpText(std::string_view program) {
       "  --seconds N          quit after N seconds of game time\n"
       "  --mute               don't play the sound\n"
       "  --quiet              don't print the run's status lines\n"
+      "  --mapper N           build the cartridge as mapper N, whatever the header\n"
+      "                       says (0 to 4095)\n"
+      "  --submapper N        build it under submapper N, the board's wiring or\n"
+      "                       revision (0 to 15)\n"
+      "  --prg-ram BYTES      give it BYTES of PRG RAM in place of the header's\n"
+      "                       (0 for none)\n"
+      "  --chr-ram BYTES      give it BYTES of CHR RAM in place of the header's\n"
+      "                       (0 for none)\n"
+      "  --mirroring h|v|a|b|4\n"
+      "                       wire its nametables horizontal, vertical, single-screen\n"
+      "                       on screen A or on screen B, or four-screen\n"
+      "  --battery on|off     keep a save for it, or none, whatever the header says\n"
       "  --default-config     print the built-in controller mapping and exit\n"
       "  --user-files         print where the player keeps its files and exit\n"
       "  -h, --help           print this list and exit\n"
@@ -74,6 +86,12 @@ std::variant<RunOptions, Request, Refusal> parseCommandLine(std::span<const std:
   bool secondsGiven = false;
   bool quietGiven = false;
   bool muteGiven = false;
+  bool mapperGiven = false;
+  bool submapperGiven = false;
+  bool prgRamGiven = false;
+  bool chrRamGiven = false;
+  bool mirroringGiven = false;
+  bool batteryGiven = false;
   bool operandsOnly = false;
 
   for (std::size_t at = 0; at < arguments.size(); ++at) {
@@ -157,6 +175,64 @@ std::variant<RunOptions, Request, Refusal> parseCommandLine(std::span<const std:
     } else if (arg == "--mute") {
       if (const auto refused = once(muteGiven)) return *refused;
       options.mute = true;
+    } else if (arg == "--mapper") {
+      if (const auto refused = once(mapperGiven)) return *refused;
+      const auto value = next();
+      if (const auto* refused = std::get_if<Refusal>(&value)) return *refused;
+      const std::optional<std::uint64_t> mapper = wholeNumber(std::get<std::string>(value));
+      if (!mapper || *mapper > kMaxMapper) {
+        return refuse(program, "--mapper needs a whole number from 0 to 4095");
+      }
+      options.mapper = static_cast<std::uint16_t>(*mapper);
+    } else if (arg == "--submapper") {
+      if (const auto refused = once(submapperGiven)) return *refused;
+      const auto value = next();
+      if (const auto* refused = std::get_if<Refusal>(&value)) return *refused;
+      const std::optional<std::uint64_t> submapper = wholeNumber(std::get<std::string>(value));
+      if (!submapper || *submapper > 15u) {
+        return refuse(program, "--submapper needs a whole number from 0 to 15");
+      }
+      options.submapper = static_cast<std::uint8_t>(*submapper);
+    } else if (arg == "--prg-ram" || arg == "--chr-ram") {
+      const bool prg = arg == "--prg-ram";
+      if (const auto refused = once(prg ? prgRamGiven : chrRamGiven)) return *refused;
+      const auto value = next();
+      if (const auto* refused = std::get_if<Refusal>(&value)) return *refused;
+      const std::optional<std::uint64_t> bytes = wholeNumber(std::get<std::string>(value));
+      if (!bytes || *bytes > kMaxRamBytes) {
+        return refuse(program, arg + " needs a whole number of bytes up to 4194304");
+      }
+      (prg ? options.prgRamBytes : options.chrRamBytes) = static_cast<std::size_t>(*bytes);
+    } else if (arg == "--mirroring") {
+      if (const auto refused = once(mirroringGiven)) return *refused;
+      const auto value = next();
+      if (const auto* refused = std::get_if<Refusal>(&value)) return *refused;
+      const std::string& choice = std::get<std::string>(value);
+      if (choice == "h") {
+        options.mirroring = Mirroring::Horizontal;
+      } else if (choice == "v") {
+        options.mirroring = Mirroring::Vertical;
+      } else if (choice == "a") {
+        options.mirroring = Mirroring::SingleScreenLower;
+      } else if (choice == "b") {
+        options.mirroring = Mirroring::SingleScreenUpper;
+      } else if (choice == "4") {
+        options.mirroring = Mirroring::FourScreen;
+      } else {
+        return refuse(program, "--mirroring is h, v, a, b or 4, not `" + choice + "`");
+      }
+    } else if (arg == "--battery") {
+      if (const auto refused = once(batteryGiven)) return *refused;
+      const auto value = next();
+      if (const auto* refused = std::get_if<Refusal>(&value)) return *refused;
+      const std::string& choice = std::get<std::string>(value);
+      if (choice == "on") {
+        options.battery = true;
+      } else if (choice == "off") {
+        options.battery = false;
+      } else {
+        return refuse(program, "--battery is on or off, not `" + choice + "`");
+      }
     } else if (!arg.empty() && arg.front() == '-') {
       return refuse(program, "`" + arg + "` is not an option");
     } else {

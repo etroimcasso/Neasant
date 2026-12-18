@@ -67,7 +67,18 @@ add_library(neasant STATIC
   src/nes/cartridge.cpp
   src/nes/board.cpp
   src/mappers/nrom.cpp
+  src/mappers/mmc1.cpp
   src/mappers/uxrom.cpp
+  src/mappers/cnrom.cpp
+  src/mappers/mmc3.cpp
+  src/mappers/axrom.cpp
+  src/mappers/mmc2.cpp
+  src/mappers/mmc4.cpp
+  src/mappers/color_dreams.cpp
+  src/mappers/cprom.cpp
+  src/mappers/bnrom.cpp
+  src/mappers/gxrom.cpp
+  src/mappers/nes_event.cpp
   src/ppu/ppu.cpp
   src/apu/apu.cpp
   src/nes/nes.cpp

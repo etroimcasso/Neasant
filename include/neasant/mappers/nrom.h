@@ -1,9 +1,9 @@
 #pragma once
 
 // NROM, mapper 0: the board with no mapping logic. Its PRG ROM is 16 KB, repeated across
-// $8000-$FFFF, or 32 KB; its CHR is 8 KB of ROM or RAM over the pattern tables; its
-// nametable mirroring is fixed by a solder pad; a Family BASIC board adds PRG RAM at
-// $6000-$7FFF (NESdev wiki, "NROM"). It holds no state of its own.
+// $8000-$FFFF, or 32 KB, or 8 KB repeated four times; its CHR is 8 KB of ROM or RAM over
+// the pattern tables; its nametable mirroring is fixed by a solder pad; a Family BASIC
+// board adds PRG RAM at $6000-$7FFF (NESdev wiki, "NROM"). It holds no state of its own.
 
 #include "neasant/nes/cartridge.h"
 
@@ -32,5 +32,8 @@ bool ppuAccess(Nrom&, const Cartridge& cartridge, PpuPins& pins, std::span<std::
 
 // The mirroring the board is wired for.
 [[nodiscard]] Mirroring mirroring(const Nrom&, const Cartridge& cartridge) noexcept;
+
+// The board's IRQ output: NROM has none, so never asserted.
+[[nodiscard]] bool irqAsserted(const Nrom&) noexcept;
 
 }  // namespace neasant

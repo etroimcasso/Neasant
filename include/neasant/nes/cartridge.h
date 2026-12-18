@@ -29,10 +29,24 @@ enum class HeaderFormat : std::uint8_t { Ines, Nes2 };
 // kilobytes an address reaches (NESdev wiki, "Mirroring", Nametable Mirroring;
 // "Cartridge connector", CIRAM A10). Horizontal mirroring takes PPU A11, so the two
 // nametables sit one above the other; vertical mirroring takes PPU A10, so they sit side
-// by side. Four-screen is a board with its own nametable RAM, which answers instead of
-// the console's; a header's two layout bits name the first two, and a board or a host's
-// override names the third.
-enum class Mirroring : std::uint8_t { Horizontal, Vertical, FourScreen };
+// by side. Single-screen takes one kilobyte of the console's RAM for every nametable,
+// the lower or the upper, on a board whose register selects it; the MMC1 page calls them
+// screen A and screen B and AxROM's page selects them by one bit (NESdev wiki,
+// "Mirroring", Single-Screen). A header cannot name it. Four-screen is a board with its
+// own nametable RAM, which answers instead of the console's. `Other` is an arrangement
+// none of the four names: a board that selects each nametable's kilobyte by a register of
+// its own answers it (TxSROM), and the diagonal and L-shaped wirings the page lists
+// would. A header never names it, and boardFor refuses a cartridge whose override does
+// (NESdev wiki, "Mirroring", Other). A header's two layout bits name horizontal and
+// vertical, and a board or a host's override names the others.
+enum class Mirroring : std::uint8_t {
+  Horizontal,
+  Vertical,
+  SingleScreenLower,
+  SingleScreenUpper,
+  FourScreen,
+  Other
+};
 
 // The console an image is for (NESdev wiki, "NES 2.0", byte 7; "iNES", Flags 7).
 enum class ConsoleType : std::uint8_t { Nes, VsSystem, Playchoice10, Extended };
@@ -87,14 +101,18 @@ struct CartridgeHeader {
 [[nodiscard]] std::optional<CartridgeHeader> parseCartridgeHeader(
     std::span<const std::uint8_t> image) noexcept;
 
-// What a host states over the header: the mapper, the mirroring, the two RAM sizes (0
-// for none) and the battery flag. A field left empty takes the header's value.
+// What a host states over the header: the mapper, the submapper, the mirroring, the two
+// RAM sizes (0 for none) and the battery flag; and, for a board that has them, the DIP
+// switches, which no header names. A field left empty takes the header's value, and the
+// switches their board's own setting.
 struct CartridgeOverrides {
   std::optional<std::uint16_t> mapper{};
+  std::optional<std::uint8_t> submapper{};
   std::optional<Mirroring> mirroring{};
   std::optional<std::size_t> prgRamBytes{};
   std::optional<std::size_t> chrRamBytes{};
   std::optional<bool> battery{};
+  std::optional<std::uint8_t> dipSwitches{};
 };
 
 // A cartridge: its header, its two ROM areas copied out of the image, and the values the
@@ -106,18 +124,25 @@ struct Cartridge {
   std::vector<std::uint8_t> prgRom;
   std::vector<std::uint8_t> chrRom;      // empty when the header declares none
   std::uint16_t mapper = 0;
+  std::uint8_t submapper = 0;            // the header's under NES 2.0, 0 under iNES, or the override's
   Mirroring mirroring = Mirroring::Horizontal;
   bool alternativeNametables = false;    // the header's bit; false once an override names the mirroring
   std::size_t prgRamBytes = 0;
   std::size_t chrRamBytes = 0;
   bool battery = false;
+  // A board's DIP switches as the host states them; empty takes the board's own setting
+  // (NES-EVENT, nes_event.h).
+  std::optional<std::uint8_t> dipSwitches{};
   [[nodiscard]] bool operator==(const Cartridge&) const noexcept = default;
 };
 
 // Builds a cartridge from an image. Throws std::invalid_argument, naming what is
 // supported instead, for an image too short to hold a header or without one, a trainer,
 // a console other than the NES and Famicom, or an image shorter than the sizes its header
-// declares. Bytes after the CHR area are not part of the cartridge.
+// declares. Bytes after the CHR area are not part of the cartridge. An iNES header cannot
+// declare CHR RAM beside CHR ROM, or more than the 8 KB a zero byte 5 infers, so on
+// mapper 119 the cartridge carries the 8 KB its board has beside the ROM, and on mapper 13
+// the 16 KB CPROM has, unless the overrides name a size.
 [[nodiscard]] Cartridge makeCartridge(std::span<const std::uint8_t> image,
                                       const CartridgeOverrides& overrides = {});
 

@@ -1,5 +1,7 @@
 #include "neasant/mappers/uxrom.h"
 
+#include "pins.h"
+
 namespace neasant {
 
 namespace {
@@ -28,12 +30,11 @@ bool cpuCycle(Uxrom& board, const Cartridge& cartridge, CpuPins& pins,
       // lines with the CPU's, so the register takes the AND; "NES 2.0 submappers", 002:
       // submapper 1 is the board without the conflict, 2 the board with it, and 0 the
       // iNES default, built as the boards the page draws.
-      const std::uint8_t driven =
-          cartridge.header.submapper == 1
-              ? pins.data
-              : static_cast<std::uint8_t>(pins.data & romByte(board, cartridge, address));
+      const std::uint8_t driven = boards::latchedByte(
+          pins, romByte(board, cartridge, address),
+          boards::conflictsBySubmapper(cartridge.submapper, true));
       // The register holds the bits the ROM has banks for ("UxROM", Registers).
-      board.bank = static_cast<std::uint8_t>(driven & (bankCount(cartridge) - 1));
+      board.bank = static_cast<std::uint8_t>(driven & boards::bankMask(bankCount(cartridge)));
       return true;
     }
     pins.data = romByte(board, cartridge, address);
@@ -41,12 +42,7 @@ bool cpuCycle(Uxrom& board, const Cartridge& cartridge, CpuPins& pins,
   }
   if (address >= 0x6000 && !prgRam.empty()) {
     // NESdev wiki, "UxROM", Variants: PRG RAM at $6000-$7FFF on the boards that carry it.
-    std::uint8_t& byte = prgRam[(address - 0x6000) & (prgRam.size() - 1)];
-    if (pins.write) {
-      byte = pins.data;
-    } else {
-      pins.data = byte;
-    }
+    boards::accessPrgRam(pins, prgRam, address - 0x6000);
     return true;
   }
   return false;
@@ -54,27 +50,21 @@ bool cpuCycle(Uxrom& board, const Cartridge& cartridge, CpuPins& pins,
 
 bool ppuAccess(Uxrom&, const Cartridge& cartridge, PpuPins& pins, std::span<std::uint8_t> chrRam) {
   const auto address = static_cast<std::size_t>(pins.address);
-  // NESdev wiki, "Cartridge connector", Signal descriptions: CIRAM /CE from PPU /A13.
-  pins.ciramEnable = (address & 0x2000) != 0;
-  // NESdev wiki, "Mirroring", Horizontal and Vertical: CIRAM A10 from PPU A11 or PPU A10.
-  const std::size_t line = cartridge.mirroring == Mirroring::Horizontal ? 0x0800 : 0x0400;
-  pins.ciramA10 = (address & line) != 0;
+  // NESdev wiki, "UxROM", Solder pad config.
+  boards::driveCiram(pins, cartridge.mirroring);
   if (address >= 0x2000) return false;
   // NESdev wiki, "UxROM", the board table: 8 KB of CHR over the pattern tables.
-  const std::size_t index = address & 0x1FFF;
-  if (!cartridge.chrRom.empty()) {
-    if (pins.read) pins.data = cartridge.chrRom[index];
-  } else if (pins.write) {
-    chrRam[index] = pins.data;
-  } else if (pins.read) {
-    pins.data = chrRam[index];
-  }
+  boards::accessChr(cartridge, pins, chrRam, address & 0x1FFF);
   return true;
 }
 
 Mirroring mirroring(const Uxrom&, const Cartridge& cartridge) noexcept {
   // NESdev wiki, "UxROM", Solder pad config.
   return cartridge.mirroring;
+}
+
+bool irqAsserted(const Uxrom&) noexcept {
+  return false;
 }
 
 }  // namespace neasant

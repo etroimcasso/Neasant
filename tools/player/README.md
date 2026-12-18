@@ -7,7 +7,9 @@ the run is held to the display it is shown on or paced to the console's own rate
 
 ```
 nes_player <image> [--scale N] [--palette <file>] [--config <file>] [--vsync on|off|auto]
-           [--seconds N] [--mute] [--quiet]
+           [--seconds N] [--mute] [--quiet] [--mapper N] [--submapper N]
+           [--prg-ram BYTES] [--chr-ram BYTES] [--mirroring h|v|a|b|4]
+           [--battery on|off]
 nes_player --default-config
 nes_player --user-files
 nes_player --help
@@ -16,6 +18,15 @@ nes_player --help
 The image is a `.nes` file, header included ([the cartridge](../../docs/nes-cartridge.md)). The
 run ends when the window is closed, or when `--seconds` of the console's clock have been spent:
 game time, counted in the machine's master cycles, whatever the wall clock says.
+
+The six switches after `--quiet` stand in for the header where it cannot name the board.
+`--mapper` and `--submapper` name the board and its wiring or revision: StarTropics is an MMC6,
+`--submapper 1`, and a cartridge with the older MMC3 counter is `--submapper 4`. `--prg-ram` and
+`--chr-ram` give the RAM in bytes, 0 for none. `--mirroring` wires the nametables: `h`
+horizontal, `v` vertical, `a` and `b` single-screen on screen A or screen B, `4` four-screen.
+`--battery on` or `off` says whether a save is kept. Each replaces that one field of the header
+and nothing else ([the overrides](../../docs/nes-cartridge.md#the-overrides)), and a board the
+machine cannot build from the result is refused as the header's own would be.
 
 ## Contents
 

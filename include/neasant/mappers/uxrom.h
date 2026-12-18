@@ -28,7 +28,7 @@ struct Uxrom {
 // The CPU's access on the pins. Answers true when the board decodes the address: a read
 // of $8000-$BFFF drives the byte of the selected bank, a read of $C000-$FFFF the byte of
 // the last bank, a write to $8000-$FFFF loads the register with the data lines ANDed
-// with the ROM's byte at that address unless the header's submapper is 1, a read of
+// with the ROM's byte at that address unless the cartridge's submapper is 1, a read of
 // $6000-$7FFF drives the PRG RAM byte when the cartridge has RAM, and a write to that
 // RAM lands. Every other address is nobody's on this board and answers false with `data`
 // untouched.
@@ -44,5 +44,8 @@ bool ppuAccess(Uxrom&, const Cartridge& cartridge, PpuPins& pins, std::span<std:
 
 // The mirroring the board is wired for.
 [[nodiscard]] Mirroring mirroring(const Uxrom&, const Cartridge& cartridge) noexcept;
+
+// The board's IRQ output: UxROM has none, so never asserted.
+[[nodiscard]] bool irqAsserted(const Uxrom&) noexcept;
 
 }  // namespace neasant

@@ -1,3 +1,4 @@
+#include "neasant/mappers/bnrom.h"
 #include "neasant/mappers/uxrom.h"
 #include "neasant/nes/board.h"
 #include "neasant/nes/cartridge.h"
@@ -36,6 +37,7 @@
 
 namespace {
 
+using neasant::Bnrom;
 using neasant::Board;
 using neasant::boardCpuCycle;
 using neasant::boardFor;
@@ -160,6 +162,11 @@ std::uint8_t bankOf(const Board& board) {
   return std::get<Uxrom>(board).bank;
 }
 
+// The register of a BNROM board, for the suite's BNROM build.
+std::uint8_t bnromBankOf(const Board& board) {
+  return std::get<Bnrom>(board).bank;
+}
+
 // A four-bank UxROM machine image whose program, in the last bank at $C100, selects bank 1
 // and stores its marker at $00, then bank 2 and its marker at $01, then loops:
 //   LDA #1; STA $8001; LDA $8000; STA $00; LDA #2; STA $8001; LDA $8000; STA $01; JMP $C112
@@ -244,14 +251,14 @@ TEST(UxromBoard, BoardForRefusals) {
                 4 * kBank, 0)),
             "UxROM has no alternative nametable layout; a mirroring in the config overrides "
             "the header's bits");
-  EXPECT_EQ(boardRefusal(cartridgeFrom(inesHeader({.mapper = 4}), 16384, 8192)),
-            "mapper 4 is not built; NROM (0) and UxROM (2) are");
-  EXPECT_EQ(boardRefusal(cartridgeFrom(inesHeader({.prgUnits = 8, .chrUnits = 0, .mapper = 94}),
-                                       8 * kBank, 0)),
-            "mapper 94 is not built; NROM (0) and UxROM (2) are");
-  EXPECT_EQ(boardRefusal(cartridgeFrom(inesHeader({.prgUnits = 8, .chrUnits = 0, .mapper = 180}),
-                                       8 * kBank, 0)),
-            "mapper 180 is not built; NROM (0) and UxROM (2) are");
+  EXPECT_TRUE(boardRefusal(cartridgeFrom(inesHeader({.mapper = 255}), 16384, 8192))
+                  .starts_with("mapper 255 is not built; the boards built are 0 (NROM)"));
+  EXPECT_TRUE(boardRefusal(cartridgeFrom(inesHeader({.prgUnits = 8, .chrUnits = 0, .mapper = 94}),
+                                         8 * kBank, 0))
+                  .starts_with("mapper 94 is not built; the boards built are 0 (NROM)"));
+  EXPECT_TRUE(boardRefusal(cartridgeFrom(inesHeader({.prgUnits = 8, .chrUnits = 0, .mapper = 180}),
+                                         8 * kBank, 0))
+                  .starts_with("mapper 180 is not built; the boards built are 0 (NROM)"));
 }
 
 TEST(UxromBoard, BoardForAcceptsEveryShape) {
@@ -624,15 +631,64 @@ TEST(Suite240p, TheCloneBuildHasNoSourceAndSkips) {
                   "nothing is derivable for it";
 }
 
-TEST(Suite240p, TheBnromBuildNamesMapper34AndSkips) {
-  // The file's header: mapper 34.
+TEST(Suite240p, TheBnromBuildBootsAndDrawsTheScreenTheUxromBuildDraws) {
+  // The file's header; its reset stub at $FFE2 in both banks, STX $FFE4 through a $FF byte
+  // selecting bank 1; the same program, version 0.15, on its UxROM board drawing the
+  // screen this build must draw.
   std::optional<Bytes> image;
   loadOrSkip(NEASANT_NES_TEST_ROMS, "NEASANT_NES_TEST_ROMS", "NEASANT_REQUIRE_NES_TEST_ROMS",
              "240pee/240pee-bnrom.nes", image);
   if (!image) return;
-  EXPECT_EQ(boardRefusal(makeCartridge(*image)),
-            "mapper 34 is not built; NROM (0) and UxROM (2) are");
-  GTEST_SKIP() << "240pee/240pee-bnrom.nes is on BNROM, mapper 34, which is not built";
+  std::optional<Bytes> uxromImage;
+  loadOrSkip(NEASANT_NES_TEST_ROMS, "NEASANT_NES_TEST_ROMS", "NEASANT_REQUIRE_NES_TEST_ROMS",
+             "240pee/240pee.nes", uxromImage);
+  if (!uxromImage) return;
+
+  const std::optional<CartridgeHeader> header = parseCartridgeHeader(*image);
+  ASSERT_TRUE(header.has_value());
+  EXPECT_EQ(header->format, HeaderFormat::Ines);
+  EXPECT_EQ(header->mapper, 34);
+  EXPECT_EQ(header->submapper, 0);
+  EXPECT_EQ(header->prgRomBytes, 65536u);
+  EXPECT_EQ(header->chrRomBytes, 0u);
+  EXPECT_EQ(header->chrRamBytes, 8192u);
+  EXPECT_EQ(header->mirroring, Mirroring::Vertical);
+  EXPECT_FALSE(header->battery);
+  const Cartridge c = makeCartridge(*image);
+  EXPECT_TRUE(std::holds_alternative<Bnrom>(boardFor(c)));
+  const std::string_view version = "Version 0.15";
+  EXPECT_NE(std::search(c.prgRom.begin(), c.prgRom.end(), version.begin(), version.end()),
+            c.prgRom.end());
+
+  Nes m(NesConfig{.rom = *image});
+  m.setJoypad(JoypadPort::One, Joypad{});
+  m.setJoypad(JoypadPort::Two, Joypad{});
+  PictureKeeper keeper;
+  m.setFrameObserver(&keeper);
+  // The reset sequence's 7 cycles, SEI, LDX #$FF and TXS, then STX $FFE4 on cycle 17: $FFE4
+  // holds the $FF operand of the LDX, so the AND passes the write whole and the register
+  // keeps the bit the two banks have. The earliest write after it lands on cycle 24.
+  m.run(20 * 12);
+  EXPECT_EQ(bnromBankOf(m.state().board), 1);
+
+  Nes u(NesConfig{.rom = *uxromImage});
+  u.setJoypad(JoypadPort::One, Joypad{});
+  u.setJoypad(JoypadPort::Two, Joypad{});
+  PictureKeeper uxromKeeper;
+  u.setFrameObserver(&uxromKeeper);
+  u.run(20 * 12);
+
+  m.run(120 * kFrame);
+  u.run(120 * kFrame);
+  const NesState& s = m.state();
+  const NesState& us = u.state();
+  EXPECT_EQ(s.ppu.ciram, us.ppu.ciram);
+  EXPECT_EQ(s.ppu.palette, us.ppu.palette);
+  EXPECT_EQ(s.ppu.ctrl, us.ppu.ctrl);
+  EXPECT_EQ(s.ppu.mask, us.ppu.mask);
+  EXPECT_FALSE(keeper.dots.empty());
+  EXPECT_EQ(keeper.dots, uxromKeeper.dots);
+  EXPECT_EQ(keeper.pictures, uxromKeeper.pictures);
 }
 
 // The suite's patterns ///////////////////////////////////////////////////////////////////

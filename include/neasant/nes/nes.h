@@ -5,7 +5,8 @@
 // memories, its frame, its picture and its NMI output, the APU's frame counter, status
 // register, five channels and mixer with the samples a host drains, the two controller
 // ports with the pads plugged into them, the DMA unit on the CPU's RDY line, and the
-// cartridge on its board behind the pins.
+// cartridge on its board behind the pins, which sees every cycle's address, data and
+// R/W whatever the console decodes it to.
 //
 // A machine is built from one config value and is at power-on from then: the CPU's
 // reset sequence is pending, every RAM holds the seed, and the first seven cycles run
@@ -15,8 +16,8 @@
 // cycles: the PPU runs every dot whose master cycle falls inside it, one every four,
 // the cycle's one bus access lands after the dots that fall before M2 rises, the APU
 // ticks and its output moves on a cycle, and the CPU samples the PPU's NMI output and the
-// APU's IRQ output as the cycle ends. The access is the CPU's, the OAM DMA unit's get or
-// put while a transfer holds the bus, or the DMC's sample fetch.
+// IRQ line, the APU's output or the board's, as the cycle ends. The access is the CPU's,
+// the OAM DMA unit's get or put while a transfer holds the bus, or the DMC's sample fetch.
 //
 // The whole mutable machine is one state value: state() answers it by reference,
 // restore() replaces it, and a machine is copied whole. The image, the region and the
@@ -96,10 +97,16 @@ struct NesConfig {
   std::span<const std::uint8_t> ramSeed{};
   // Overrides on the header, each taken when set (CartridgeOverrides in cartridge.h).
   std::optional<std::uint16_t> mapper{};
+  std::optional<std::uint8_t> submapper{};
   std::optional<Mirroring> mirroring{};
   std::optional<std::size_t> prgRamBytes{};  // 0 for none
   std::optional<std::size_t> chrRamBytes{};  // 0 for none
   std::optional<bool> battery{};
+  // The DIP switches of a board that has them (NES-EVENT: four, bit 0 switch A to bit 3
+  // switch D, a set bit a closed switch); empty takes the board's own setting, the
+  // tournament's on NES-EVENT (nes_event.h). A value on a board without switches is
+  // refused.
+  std::optional<std::uint8_t> dipSwitches{};
 };
 
 // A standard controller's eight buttons, in the order the pad shifts them out on its
@@ -365,11 +372,12 @@ class Nes {
   // Runs one machine cycle, one CPU cycle, and returns its master cycles, twelve: the PPU
   // runs the dots that fall inside the cycle, one bus access lands among them, the APU
   // ticks and its output moves on a cycle, queueing a frame when one completes, and the
-  // CPU samples the PPU's NMI output and the APU's IRQ output as the cycle ends. The
-  // access is the CPU's; while the DMA unit holds the bus it is the OAM transfer's get or
-  // put or the DMC's fetch, and on the unit's halt, dummy and alignment cycles the halted
-  // CPU repeats its read. A jammed core repeats its idle read. A fresh machine's first
-  // seven cycles are the reset sequence. The overshoot run() carries is unchanged. A
+  // CPU samples the PPU's NMI output and the IRQ line, the APU's output or the board's,
+  // as the cycle ends. The access is the CPU's; while the DMA unit holds the bus it is
+  // the OAM transfer's get or put or the DMC's fetch, and on the unit's halt, dummy and
+  // alignment cycles the halted CPU repeats its read. A jammed core repeats its idle
+  // read. A fresh machine's first seven cycles are the reset sequence. The overshoot
+  // run() carries is unchanged. A
   // cycle in which the picture's vertical blank begins is followed by the frame
   // observer's report and a cycle that ends a frame by the save observer's; either may
   // throw (FrameObserver, SaveObserver) after the cycle and its twelve master cycles are
@@ -477,7 +485,8 @@ class Nes {
 
   // One access each way, made by `source`. Every read but $4015's, and every write,
   // leaves its byte on the open bus. Every access moves the controller ports' clock
-  // lines first and is told to the bus observer last.
+  // lines first and is told to the bus observer last. Every access is presented to the
+  // board, the console's own addresses included.
   std::uint8_t busRead(std::uint16_t address, CycleKind kind, AccessSource source);
   void busWrite(std::uint16_t address, std::uint8_t value, CycleKind kind, AccessSource source);
   // Tells the bus observer one access, when one is set.

@@ -153,13 +153,28 @@ Cartridge makeCartridge(std::span<const std::uint8_t> image, const CartridgeOver
   cartridge.prgRom.assign(prg.begin(), prg.end());
   cartridge.chrRom.assign(chr.begin(), chr.end());
   cartridge.mapper = overrides.mapper.value_or(header.mapper);
+  cartridge.submapper = overrides.submapper.value_or(header.submapper);
   cartridge.mirroring = overrides.mirroring.value_or(header.mirroring);
   cartridge.alternativeNametables = !overrides.mirroring && header.alternativeNametables;
   cartridge.prgRamBytes =
       overrides.prgRamBytes.value_or(header.prgRamBytes + header.prgNvramBytes);
   cartridge.chrRamBytes =
       overrides.chrRamBytes.value_or(header.chrRamBytes + header.chrNvramBytes);
+  // NESdev wiki, "INES Mapper 119", Hardware: both TQROM games carry 8 KB of CHR RAM beside
+  // the ROM, which an iNES header cannot declare; a NES 2.0 header declares its own.
+  if (header.format == HeaderFormat::Ines && cartridge.mapper == 119 && !overrides.chrRamBytes) {
+    cartridge.chrRamBytes = 8192;
+  }
+  // NESdev wiki, "CPROM", Overview: 16 KB of CHR RAM, twice what an iNES header's byte 5 at
+  // zero infers; a NES 2.0 header declares its own.
+  if (header.format == HeaderFormat::Ines && cartridge.mapper == 13 && header.chrRomBytes == 0 &&
+      !overrides.chrRamBytes) {
+    cartridge.chrRamBytes = 16384;
+  }
   cartridge.battery = overrides.battery.value_or(header.battery);
+  // NESdev wiki, "NES-EVENT", Disch Notes: the switches are the cartridge's, named by no
+  // header.
+  cartridge.dipSwitches = overrides.dipSwitches;
   return cartridge;
 }
 
