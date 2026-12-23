@@ -6,7 +6,9 @@
 // register, five channels and mixer with the samples a host drains, the two controller
 // ports with the pads plugged into them, the DMA unit on the CPU's RDY line, and the
 // cartridge on its board behind the pins, which sees every cycle's address, data and
-// R/W whatever the console decodes it to.
+// R/W whatever the console decodes it to. The machine is built as an NES or a Famicom,
+// which decides whether the board's sound reaches the output and which filters follow
+// the DACs.
 //
 // A machine is built from one config value and is at power-on from then: the CPU's
 // reset sequence is pending, every RAM holds the seed, and the first seven cycles run
@@ -15,17 +17,18 @@
 // run(b) lands where run(a + b) does. One machine cycle is one CPU cycle, twelve master
 // cycles: the PPU runs every dot whose master cycle falls inside it, one every four,
 // the cycle's one bus access lands after the dots that fall before M2 rises, the APU
-// ticks and its output moves on a cycle, and the CPU samples the PPU's NMI output and the
-// IRQ line, the APU's output or the board's, as the cycle ends. The access is the CPU's,
-// the OAM DMA unit's get or put while a transfer holds the bus, or the DMC's sample fetch.
+// ticks and its output moves on a cycle, the board's level mixed in on a Famicom, and the
+// CPU samples the PPU's NMI output and the IRQ line, the APU's output or the board's, as
+// the cycle ends. The access is the CPU's, the OAM DMA unit's get or put while a transfer
+// holds the bus, or the DMC's sample fetch.
 //
 // The whole mutable machine is one state value: state() answers it by reference,
-// restore() replaces it, and a machine is copied whole. The image, the region and the
-// alignment are the machine's fixed identity and are not in the state. A host that
-// wants to see the bus rather than the state sets a bus observer, told every access as
-// it settles; a host keeping a save sets a save observer, told when the cartridge's
-// battery-backed PRG RAM has changed; a host that wants the picture sets a frame
-// observer, handed each picture the PPU finishes. All three are the host's objects,
+// restore() replaces it, and a machine is copied whole. The image, the region, the
+// console and the alignment are the machine's fixed identity and are not in the state. A
+// host that wants to see the bus rather than the state sets a bus observer, told every
+// access as it settles; a host keeping a save sets a save observer, told when the
+// cartridge's battery-backed PRG RAM has changed; a host that wants the picture sets a
+// frame observer, handed each picture the PPU finishes. All three are the host's objects,
 // outside the state. The sound leaves as frames, one sample of the console's one output
 // each, which a host drains with takeFrames(); they are output and outside the state too.
 
@@ -55,6 +58,16 @@ namespace neasant {
 struct NesConfig {
   std::span<const std::uint8_t> rom{};  // an iNES or NES 2.0 image, header included
   Region region = Region::Ntsc;         // NTSC; PAL and Dendy are refused
+  // Which console the machine is: an NES, whose connector carries no audio from the
+  // cartridge, or a Famicom, whose connector mixes the cartridge's sound into the
+  // console's output (Console in clock.h). Under Nes a board's sound never reaches the
+  // output and the output stage is the NES's two filters; under Famicom the board's level
+  // is added to the mixer's every cycle and the stage is the Famicom's one high-pass
+  // (apuFilter in apu.h). The header's console type says nothing about it: an NES 2.0
+  // header names the NES and the Famicom with one value, so a Vs. System or PlayChoice
+  // image is refused as before and the field is the host's statement about the console
+  // the cartridge is in, which decides the same cartridge's sound on the two.
+  Console console = Console::Nes;
   // The master cycles from the start of the first CPU cycle to the PPU's first dot, 0
   // to 3, which the hardware settles by chance at power-on (NESdev wiki, "PPU frame
   // timing", CPU-PPU Clock Alignment); every later dot is four master cycles on.
@@ -259,8 +272,8 @@ struct Dma {
 };
 
 // The whole mutable machine as a value: snapshot by copy, restore by assignment. The
-// image, the region and the alignment are fixed identity and live in the machine, so
-// restore() replaces everything here and keeps the cartridge in place.
+// image, the region, the console and the alignment are fixed identity and live in the
+// machine, so restore() replaces everything here and keeps the cartridge in place.
 struct NesState {
   Cpu6502State cpu{};
   // The 2 KB of work RAM at $0000-$07FF, repeated through $1FFF.
@@ -331,7 +344,7 @@ class Nes {
   // The whole machine as a value. state() answers the machine's own state without
   // copying it, coherent between calls at any cycle, mid-instruction included.
   // restore() replaces the mutable machine and resumes exactly there, keeping the
-  // image, the region, the alignment and the observers. It throws
+  // image, the region, the console, the alignment and the observers. It throws
   // std::invalid_argument, and leaves the machine as it was, for a state whose PRG RAM
   // or CHR RAM is another size than this machine's or whose board is another kind:
   // those are the cartridge's, fixed for the machine's life, so such a state is a
@@ -358,11 +371,12 @@ class Nes {
   // dropped. Call it between step() and run() calls.
   void reset();
 
-  // The region the machine was built for, the CPU-PPU alignment it was built with, the
-  // I/O bus decay it was built with, in master cycles, the constant its CPU's ANE and LXA
-  // OR into the accumulator, and the output rate it was built with, all fixed for its life
-  // like the image.
+  // The region the machine was built for, the console it is, the CPU-PPU alignment it was
+  // built with, the I/O bus decay it was built with, in master cycles, the constant its
+  // CPU's ANE and LXA OR into the accumulator, and the output rate it was built with, all
+  // fixed for its life like the image.
   [[nodiscard]] Region region() const noexcept { return region_; }
+  [[nodiscard]] Console console() const noexcept { return console_; }
   [[nodiscard]] std::uint8_t alignment() const noexcept { return alignment_; }
   [[nodiscard]] std::uint32_t ppuOpenBusDecay() const noexcept { return ppuOpenBusDecay_; }
   [[nodiscard]] std::uint32_t ppuOamDecay() const noexcept { return ppuOamDecay_; }
@@ -371,17 +385,16 @@ class Nes {
 
   // Runs one machine cycle, one CPU cycle, and returns its master cycles, twelve: the PPU
   // runs the dots that fall inside the cycle, one bus access lands among them, the APU
-  // ticks and its output moves on a cycle, queueing a frame when one completes, and the
-  // CPU samples the PPU's NMI output and the IRQ line, the APU's output or the board's,
-  // as the cycle ends. The access is the CPU's; while the DMA unit holds the bus it is
-  // the OAM transfer's get or put or the DMC's fetch, and on the unit's halt, dummy and
-  // alignment cycles the halted CPU repeats its read. A jammed core repeats its idle
-  // read. A fresh machine's first seven cycles are the reset sequence. The overshoot
-  // run() carries is unchanged. A
-  // cycle in which the picture's vertical blank begins is followed by the frame
-  // observer's report and a cycle that ends a frame by the save observer's; either may
-  // throw (FrameObserver, SaveObserver) after the cycle and its twelve master cycles are
-  // accounted for.
+  // ticks and its output moves on a cycle, the board's level mixed in on a Famicom,
+  // queueing a frame when one completes, and the CPU samples the PPU's NMI output and the
+  // IRQ line, the APU's output or the board's, as the cycle ends. The access is the CPU's;
+  // while the DMA unit holds the bus it is the OAM transfer's get or put or the DMC's
+  // fetch, and on the unit's halt, dummy and alignment cycles the halted CPU repeats its
+  // read. A jammed core repeats its idle read. A fresh machine's first seven cycles are
+  // the reset sequence. The overshoot run() carries is unchanged. A cycle in which the
+  // picture's vertical blank begins is followed by the frame observer's report and a cycle
+  // that ends a frame by the save observer's; either may throw (FrameObserver,
+  // SaveObserver) after the cycle and its twelve master cycles are accounted for.
   std::uint64_t step();
 
   // Runs whole machine cycles until the machine stands at least `budget` master cycles
@@ -541,6 +554,7 @@ class Nes {
   Cpu6502 cpu_;
   Cartridge cartridge_;
   Region region_;
+  Console console_;
   std::uint8_t alignment_;
   std::uint32_t ppuOpenBusDecay_;
   std::uint32_t ppuOamDecay_;

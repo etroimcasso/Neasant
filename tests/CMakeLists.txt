@@ -219,6 +219,17 @@ neasant_add_test(nes_discrete_test nes/discrete_test.cpp)
 # helpers are the machine tests'.
 neasant_add_test(nes_nes_event_test nes/nes_event_test.cpp)
 
+# The console as a config value and the seam a board's sound enters the output by: the
+# field and its default, the console read back and standing outside the state, the stage
+# it selects and nothing else of the machine changed by it; every board's audio level 0;
+# the mixer with a negative term down to a sample's least and the term in a sample under
+# the Famicom's stage; the Famicom's one high-pass driven a cycle at a time from rest, its
+# step, a standing level settling, a fall, the answer held within a sample, reset keeping
+# it; on the machine an idle Famicom's silence, a step through the one filter, the stage in
+# a snapshot, across a reset, at a rate of 0, and two machines run differently equal. The
+# authored-image helpers are the machine tests'.
+neasant_add_test(nes_console_test nes/console_test.cpp)
+
 # The machine around the core: construction from a config value and its refusals, one
 # CPU cycle a step with the reset sequence over the first seven, the master-cycle budget
 # and its overshoot, the bus decode over work RAM, the cartridge, open bus, the PPU's

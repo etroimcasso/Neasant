@@ -115,6 +115,7 @@ std::uint8_t Joypad::bits() const noexcept {
 Nes::Nes(NesConfig config)
     : cpu_(powerOn(), config.unstableConstant),
       region_(config.region),
+      console_(config.console),
       alignment_(config.alignment),
       ppuOpenBusDecay_(config.ppuOpenBusDecay),
       ppuOamDecay_(config.ppuOamDecay),
@@ -651,10 +652,14 @@ PpuDotEvent Nes::machineCycle() {
     state_.dotClock += kMasterCyclesPerDot;
   }
   apuTickCycle(state_.apu, state_.apuPhase);
-  // The output takes the level the tick left; the cartridge's level is 0, no board built
-  // carrying sound hardware.
-  if (const std::optional<std::int16_t> sample =
-          apuDecimate(state_.apu, ApuInputs{.audioRate = audioRate_, .expansion = 0})) {
+  // The output takes the level the tick left; the cartridge's level is the board's answer
+  // on a Famicom and 0 on an NES, whose connector carries no audio from the cartridge
+  // (NESdev wiki, "Cartridge connector", Comparison).
+  const bool famicom = console_ == Console::Famicom;
+  const ApuInputs output{.audioRate = audioRate_,
+                         .expansion = famicom ? boardAudioLevel(state_.board) : std::int16_t{0},
+                         .console = console_};
+  if (const std::optional<std::int16_t> sample = apuDecimate(state_.apu, output)) {
     frames_.push_back(*sample);
   }
   cpu_.setNmiLine(ppuNmiAsserted(state_.ppu));

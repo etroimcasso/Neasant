@@ -74,4 +74,8 @@ bool ppuAccess(Mmc4& board, const Cartridge& cartridge, PpuPins& pins,
 // The board's IRQ output: the MMC4 has none, so never asserted.
 [[nodiscard]] bool irqAsserted(const Mmc4&) noexcept;
 
+// The level the board's sound hardware adds to the console's output, in the mixer's units
+// (ApuInputs::expansion in apu.h): the MMC4 has none, so 0.
+[[nodiscard]] std::int16_t audioLevel(const Mmc4&) noexcept;
+
 }  // namespace neasant

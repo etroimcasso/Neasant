@@ -746,4 +746,8 @@ bool boardIrqAsserted(const Board& board) noexcept {
   return std::visit([](const auto& held) { return irqAsserted(held); }, board);
 }
 
+std::int16_t boardAudioLevel(const Board& board) noexcept {
+  return std::visit([](const auto& held) { return audioLevel(held); }, board);
+}
+
 }  // namespace neasant

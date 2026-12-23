@@ -80,4 +80,8 @@ bool irqAsserted(const ColorDreams&) noexcept {
   return false;
 }
 
+std::int16_t audioLevel(const ColorDreams&) noexcept {
+  return 0;
+}
+
 }  // namespace neasant

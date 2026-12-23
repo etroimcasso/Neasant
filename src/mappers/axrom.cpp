@@ -71,4 +71,8 @@ bool irqAsserted(const Axrom&) noexcept {
   return false;
 }
 
+std::int16_t audioLevel(const Axrom&) noexcept {
+  return 0;
+}
+
 }  // namespace neasant

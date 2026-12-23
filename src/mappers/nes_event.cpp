@@ -193,4 +193,8 @@ bool irqAsserted(const NesEvent& board) noexcept {
   return board.irq;
 }
 
+std::int16_t audioLevel(const NesEvent&) noexcept {
+  return 0;
+}
+
 }  // namespace neasant

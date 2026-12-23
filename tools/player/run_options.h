@@ -29,6 +29,7 @@
 #include <variant>
 
 #include "neasant/nes/cartridge.h"
+#include "neasant/nes/clock.h"
 #include "player/display.h"
 
 namespace neasant::player {
@@ -51,6 +52,10 @@ struct RunOptions {
   std::optional<std::size_t> prgRamBytes{};   // --prg-ram BYTES; 0 for none
   std::optional<std::size_t> chrRamBytes{};   // --chr-ram BYTES; 0 for none
   std::optional<bool> battery{};              // --battery on|off: whether a save is kept
+  // Which console the machine is: the NES by default, or a Famicom, whose cartridges can
+  // add their own sound (Console in clock.h); read into the machine's config and nothing
+  // else.
+  Console console = Console::Nes;  // --console nes|famicom
 };
 
 // The largest scale the parser accepts: the window at it is 2 147 483 392 pixels across,

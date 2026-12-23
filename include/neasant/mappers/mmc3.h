@@ -133,4 +133,8 @@ bool ppuAccess(Mmc3& board, const Cartridge& cartridge, PpuPins& pins,
 // The board's IRQ output: the pending interrupt, held until a write to $E000.
 [[nodiscard]] bool irqAsserted(const Mmc3& board) noexcept;
 
+// The level the board's sound hardware adds to the console's output, in the mixer's units
+// (ApuInputs::expansion in apu.h): the MMC3 has none, so 0.
+[[nodiscard]] std::int16_t audioLevel(const Mmc3&) noexcept;
+
 }  // namespace neasant

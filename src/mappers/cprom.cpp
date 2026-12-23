@@ -63,4 +63,8 @@ bool irqAsserted(const Cprom&) noexcept {
   return false;
 }
 
+std::int16_t audioLevel(const Cprom&) noexcept {
+  return 0;
+}
+
 }  // namespace neasant

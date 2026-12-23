@@ -330,4 +330,8 @@ bool irqAsserted(const Mmc3& board) noexcept {
   return board.irqFlag;
 }
 
+std::int16_t audioLevel(const Mmc3&) noexcept {
+  return 0;
+}
+
 }  // namespace neasant

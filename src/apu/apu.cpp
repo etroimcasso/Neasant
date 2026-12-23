@@ -86,15 +86,18 @@ constexpr std::uint64_t kTndDivisor = 8227ull * 12241ull * 22638ull;
 // The level the curves' 1.0 is scaled to, which is also the most a sample holds.
 constexpr std::uint64_t kFullScale = 32767;
 
-// The output stage's two filters (NESdev wiki, "APU Mixer": a first-order high-pass at
-// 90 Hz and a first-order low-pass at 14 kHz). A first-order filter of corner f, given a
-// level held for one CPU cycle, moves 1 - e^(-2 pi f / F) of the way to it, F the CPU
-// clock's 236 250 000 / 132 Hz. Each step is that part of 16 777 216, rounded to the
-// nearest: 5300 stands for a corner of 90.00002 Hz and 804 639 for one of 13 999.997 Hz.
+// The output stages' filters (NESdev wiki, "APU Mixer": on the NES a first-order
+// high-pass at 90 Hz and a first-order low-pass at 14 kHz). A first-order filter of
+// corner f, given a level held for one CPU cycle, moves 1 - e^(-2 pi f / F) of the way to
+// it, F the CPU clock's 236 250 000 / 132 Hz. Each step is that part of 16 777 216,
+// rounded to the nearest: 5300 stands for a corner of 90.00002 Hz, 804 639 for one of
+// 13 999.997 Hz, and the Famicom's 2179 for one of 36.99845 Hz (NESdev wiki, "APU Mixer":
+// the Famicom's stage is "a first-order high-pass filter at 37 Hz" alone).
 constexpr int kFilterShift = 24;
 constexpr std::int64_t kFilterOne = std::int64_t{1} << kFilterShift;
 constexpr std::int64_t kHighPassStep = 5300;
 constexpr std::int64_t kLowPassStep = 804639;
+constexpr std::int64_t kFamicomHighPassStep = 2179;
 
 // The decimator's units (NESdev wiki, "CPU", Frequencies): the master clock is
 // 236 250 000 / 11 Hz and a CPU cycle twelve of its cycles, 132 / 236 250 000 of a
@@ -601,25 +604,32 @@ std::int16_t apuMix(const ApuState& state, std::int16_t expansion) noexcept {
   const std::uint64_t tndDivisor = 100 * (kTndDivisor + 100 * weighted);
   const std::uint64_t tndLevel =
       (kFullScale * kTndNumerator * weighted + tndDivisor / 2) / tndDivisor;
-  // The chip's own level is 0 or above, so the sum with the cartridge's stays within a
-  // sample's range below and is held at its top.
+  // The chip's own level is 0 or above and the cartridge's at least -32 768, so the sum
+  // stays within a sample's range below and is held at its top.
   const int sum = static_cast<int>(pulseLevel + tndLevel) + expansion;
   return static_cast<std::int16_t>(sum > static_cast<int>(kFullScale)
                                        ? static_cast<int>(kFullScale)
                                        : sum);
 }
 
-std::int16_t apuFilter(ApuState& state, std::int16_t level) noexcept {
+std::int16_t apuFilter(ApuState& state, std::int16_t level, Console console) noexcept {
   ApuFilter& filter = state.filter;
+  const bool famicom = console == Console::Famicom;
   // Each filter moves its step's part of the way to the level it is given. The shift
-  // rounds down, which leaves a filter at rest within a 5000th of a level of the one it
+  // rounds down, which leaves a filter at rest within a 2000th of a level of the one it
   // is given, so the rounded answer to a standing level is exactly 0.
+  const std::int64_t highPassStep = famicom ? kFamicomHighPassStep : kHighPassStep;
   filter.highPass +=
-      ((std::int64_t{level} * kFilterOne - filter.highPass) * kHighPassStep) >> kFilterShift;
+      ((std::int64_t{level} * kFilterOne - filter.highPass) * highPassStep) >> kFilterShift;
   const std::int64_t passed =
       std::int64_t{level} - ((filter.highPass + kFilterOne / 2) >> kFilterShift);
-  filter.lowPass += ((passed * kFilterOne - filter.lowPass) * kLowPassStep) >> kFilterShift;
-  const std::int64_t out = (filter.lowPass + kFilterOne / 2) >> kFilterShift;
+  std::int64_t out = passed;
+  // The Famicom's stage is the high-pass alone (NESdev wiki, "APU Mixer"); the NES's
+  // low-pass follows it.
+  if (!famicom) {
+    filter.lowPass += ((passed * kFilterOne - filter.lowPass) * kLowPassStep) >> kFilterShift;
+    out = (filter.lowPass + kFilterOne / 2) >> kFilterShift;
+  }
   // A cartridge's level can swing the mixer's by more than a sample holds; the answer is
   // held within one.
   if (out > 32767) return 32767;
@@ -630,7 +640,7 @@ std::int16_t apuFilter(ApuState& state, std::int16_t level) noexcept {
 std::optional<std::int16_t> apuDecimate(ApuState& state, const ApuInputs& inputs) noexcept {
   if (inputs.audioRate == 0) return std::nullopt;
   ApuDecimator& decimator = state.decimator;
-  decimator.sum += apuFilter(state, apuMix(state, inputs.expansion));
+  decimator.sum += apuFilter(state, apuMix(state, inputs.expansion), inputs.console);
   ++decimator.count;
   decimator.elapsed += kCyclePeriodPerHertz * inputs.audioRate;
   if (decimator.elapsed < kSamplePeriod) return std::nullopt;

@@ -68,6 +68,9 @@ std::string helpText(std::string_view program) {
       "                       wire its nametables horizontal, vertical, single-screen\n"
       "                       on screen A or on screen B, or four-screen\n"
       "  --battery on|off     keep a save for it, or none, whatever the header says\n"
+      "  --console nes|famicom\n"
+      "                       which console the machine is: an NES, or a Famicom, whose\n"
+      "                       cartridges can add their own sound (default nes)\n"
       "  --default-config     print the built-in controller mapping and exit\n"
       "  --user-files         print where the player keeps its files and exit\n"
       "  -h, --help           print this list and exit\n"
@@ -92,6 +95,7 @@ std::variant<RunOptions, Request, Refusal> parseCommandLine(std::span<const std:
   bool chrRamGiven = false;
   bool mirroringGiven = false;
   bool batteryGiven = false;
+  bool consoleGiven = false;
   bool operandsOnly = false;
 
   for (std::size_t at = 0; at < arguments.size(); ++at) {
@@ -232,6 +236,18 @@ std::variant<RunOptions, Request, Refusal> parseCommandLine(std::span<const std:
         options.battery = false;
       } else {
         return refuse(program, "--battery is on or off, not `" + choice + "`");
+      }
+    } else if (arg == "--console") {
+      if (const auto refused = once(consoleGiven)) return *refused;
+      const auto value = next();
+      if (const auto* refused = std::get_if<Refusal>(&value)) return *refused;
+      const std::string& choice = std::get<std::string>(value);
+      if (choice == "nes") {
+        options.console = Console::Nes;
+      } else if (choice == "famicom") {
+        options.console = Console::Famicom;
+      } else {
+        return refuse(program, "--console is nes or famicom, not `" + choice + "`");
       }
     } else if (!arg.empty() && arg.front() == '-') {
       return refuse(program, "`" + arg + "` is not an option");

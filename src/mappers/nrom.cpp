@@ -39,4 +39,8 @@ bool irqAsserted(const Nrom&) noexcept {
   return false;
 }
 
+std::int16_t audioLevel(const Nrom&) noexcept {
+  return 0;
+}
+
 }  // namespace neasant

@@ -54,4 +54,8 @@ bool ppuAccess(Cnrom& board, const Cartridge& cartridge, PpuPins& pins,
 // The board's IRQ output: CNROM has none, so never asserted.
 [[nodiscard]] bool irqAsserted(const Cnrom&) noexcept;
 
+// The level the board's sound hardware adds to the console's output, in the mixer's units
+// (ApuInputs::expansion in apu.h): CNROM has none, so 0.
+[[nodiscard]] std::int16_t audioLevel(const Cnrom&) noexcept;
+
 }  // namespace neasant

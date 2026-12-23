@@ -122,4 +122,8 @@ bool ppuAccess(NesEvent& board, const Cartridge& cartridge, PpuPins& pins,
 // board's bit 4 is set.
 [[nodiscard]] bool irqAsserted(const NesEvent& board) noexcept;
 
+// The level the board's sound hardware adds to the console's output, in the mixer's units
+// (ApuInputs::expansion in apu.h): NES-EVENT has none, so 0.
+[[nodiscard]] std::int16_t audioLevel(const NesEvent&) noexcept;
+
 }  // namespace neasant

@@ -36,4 +36,8 @@ bool ppuAccess(Nrom&, const Cartridge& cartridge, PpuPins& pins, std::span<std::
 // The board's IRQ output: NROM has none, so never asserted.
 [[nodiscard]] bool irqAsserted(const Nrom&) noexcept;
 
+// The level the board's sound hardware adds to the console's output, in the mixer's units
+// (ApuInputs::expansion in apu.h): NROM has none, so 0.
+[[nodiscard]] std::int16_t audioLevel(const Nrom&) noexcept;
+
 }  // namespace neasant

@@ -118,4 +118,8 @@ bool irqAsserted(const Mmc2&) noexcept {
   return false;
 }
 
+std::int16_t audioLevel(const Mmc2&) noexcept {
+  return 0;
+}
+
 }  // namespace neasant

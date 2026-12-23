@@ -16,18 +16,19 @@
 // hundred, the frames' deadlines on a held run against the machine's own deadline, the
 // sample rate a held run tells its device, the pacing under each --vsync choice, the
 // window's size at a scale, rates as thousandths and as text, and a run's length in
-// master cycles. The command line: an image alone, every option read, --mute among them,
-// the six header overrides each read into its field with its edges and refusals,
-// the scale's two edges, the help, the built-in configuration and the user files'
-// directory each answered as soon as it is asked for, the help naming every option, each
-// refusal by its text and exit code, `--` ending the options, and the arguments read in
-// order.
+// master cycles. The command line: an image alone, every option read, --mute and
+// --console among them, the six header overrides each read into its field with its edges
+// and refusals, the console switch's two values and its refusal, the scale's two edges,
+// the help, the built-in configuration and the user files' directory each answered as
+// soon as it is asked for, the help naming every option, each refusal by its text and
+// exit code, `--` ending the options, and the arguments read in order.
 // A refusal prints the option list whole, then the program's name and what was wrong.
 // Every figure is derived from the NTSC clock, 236 250 000 / 11 Hz over 357 368 master
 // cycles a frame (clock.h), and the display rates named in each case.
 
 namespace {
 
+using neasant::Console;
 using neasant::consoleClock;
 using neasant::FrameDeadline;
 using neasant::Mirroring;
@@ -249,13 +250,15 @@ TEST(PlayerCommandLine, AnImageAloneRunsWithTheDefaults) {
   EXPECT_FALSE(options.chrRamBytes.has_value());
   EXPECT_FALSE(options.mirroring.has_value());
   EXPECT_FALSE(options.battery.has_value());
+  EXPECT_EQ(options.console, Console::Nes);
 }
 
 TEST(PlayerCommandLine, EveryOptionIsRead) {
   const RunOptions options = optionsOf({"--scale", "4", "--palette", "own.pal", "--config", "own.nespad", "--vsync",
                                        "off", "--seconds", "10", "--mute", "--quiet", "--mapper", "118",
                                        "--submapper", "1", "--prg-ram", "1024", "--chr-ram", "0",
-                                       "--mirroring", "4", "--battery", "on", "game.nes"});
+                                       "--mirroring", "4", "--battery", "on", "--console", "famicom",
+                                       "game.nes"});
   EXPECT_EQ(options.image, "game.nes");
   EXPECT_EQ(options.palettePath, "own.pal");
   EXPECT_EQ(options.configPath, "own.nespad");
@@ -270,6 +273,7 @@ TEST(PlayerCommandLine, EveryOptionIsRead) {
   EXPECT_EQ(options.chrRamBytes, std::size_t{0});
   EXPECT_EQ(options.mirroring, Mirroring::FourScreen);
   EXPECT_EQ(options.battery, true);
+  EXPECT_EQ(options.console, Console::Famicom);
   EXPECT_EQ(optionsOf({"game.nes", "--vsync", "on"}).vsync, Vsync::On);
   EXPECT_EQ(optionsOf({"game.nes", "--vsync", "auto"}).vsync, Vsync::Auto);
   // The image may come anywhere among the options.
@@ -323,7 +327,7 @@ TEST(PlayerCommandLine, TheHelpNamesEveryOption) {
        {"--scale N", "--palette <file>", "--config <file>", "--vsync on|off|auto", "--seconds N", "--mute", "--quiet",
         "--default-config", "--user-files", "-h, --help", "\n  --  ", "(default 3)", "(default auto)",
         "--mapper N", "--submapper N", "--prg-ram BYTES", "--chr-ram BYTES", "--mirroring h|v|a|b|4",
-        "--battery on|off"}) {
+        "--battery on|off", "--console nes|famicom", "(default nes)"}) {
     EXPECT_NE(help.find(option), std::string::npos) << option;
   }
 }
@@ -364,12 +368,14 @@ TEST(PlayerCommandLine, ARefusalSaysWhyThenTheUsageAndNamesHelp) {
       {{"game.nes", "--chr-ram"}, "--chr-ram needs a value"},
       {{"game.nes", "--mirroring"}, "--mirroring needs a value"},
       {{"game.nes", "--battery"}, "--battery needs a value"},
+      {{"game.nes", "--console"}, "--console needs a value"},
       {{"game.nes", "--mapper", "1", "--mapper", "2"}, "--mapper is given twice"},
       {{"game.nes", "--submapper", "1", "--submapper", "2"}, "--submapper is given twice"},
       {{"game.nes", "--prg-ram", "0", "--prg-ram", "8192"}, "--prg-ram is given twice"},
       {{"game.nes", "--chr-ram", "0", "--chr-ram", "8192"}, "--chr-ram is given twice"},
       {{"game.nes", "--mirroring", "h", "--mirroring", "v"}, "--mirroring is given twice"},
       {{"game.nes", "--battery", "on", "--battery", "off"}, "--battery is given twice"},
+      {{"game.nes", "--console", "nes", "--console", "famicom"}, "--console is given twice"},
   };
   for (const Case& c : cases) {
     const Refusal refusal = refusalOf(c.arguments);
@@ -462,6 +468,16 @@ TEST(PlayerCommandLine, TheBatterySwitchIsOnOrOff) {
   for (const char* value : {"yes", "On"}) {
     EXPECT_EQ(refusalOf({"game.nes", "--battery", value}).text,
               refusalText("--battery is on or off, not `" + std::string(value) + "`"))
+        << value;
+  }
+}
+
+TEST(PlayerCommandLine, TheConsoleSwitchIsNesOrFamicom) {
+  EXPECT_EQ(optionsOf({"game.nes", "--console", "nes"}).console, Console::Nes);
+  EXPECT_EQ(optionsOf({"game.nes", "--console", "famicom"}).console, Console::Famicom);
+  for (const char* value : {"NES", "Famicom", "fc"}) {
+    EXPECT_EQ(refusalOf({"game.nes", "--console", value}).text,
+              refusalText("--console is nes or famicom, not `" + std::string(value) + "`"))
         << value;
   }
 }

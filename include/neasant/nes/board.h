@@ -2,9 +2,10 @@
 
 // The board a cartridge is on, as one value. Every board is a struct holding its own
 // state, and `Board` is the variant over them; a board is added by declaring its struct,
-// its three functions and its IRQ query in its own header and naming it here. The console reaches a
-// board only through the pins (cartridge.h): each CPU cycle and each PPU access is
-// presented as it happens, and the board answers on the lines.
+// its three functions and its two queries, the IRQ output and the audio level, in its own
+// header and naming it here. The console reaches a board only through the pins
+// (cartridge.h): each CPU cycle and each PPU access is presented as it happens, and the
+// board answers on the lines.
 
 #include "neasant/mappers/axrom.h"
 #include "neasant/mappers/bnrom.h"
@@ -57,5 +58,13 @@ bool boardPpuAccess(Board& board, const Cartridge& cartridge, PpuPins& pins,
 // the pin list), as the CPU samples it at a cycle's end; a board with no IRQ output
 // answers false.
 [[nodiscard]] bool boardIrqAsserted(const Board& board) noexcept;
+
+// The level the board's sound hardware adds to the console's output, in the mixer's
+// units, positive in the direction the 2A03's DACs rise in (ApuInputs::expansion in
+// apu.h), as its sound unit holds it at the end of the cycle's presentation; a board with
+// no sound hardware answers 0. On a Famicom the machine adds it to the mixer's sum every
+// cycle; on an NES it is never asked, the 72-pin connector carrying no audio from the
+// cartridge (NESdev wiki, "Cartridge connector", Comparison).
+[[nodiscard]] std::int16_t boardAudioLevel(const Board& board) noexcept;
 
 }  // namespace neasant

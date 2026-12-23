@@ -240,6 +240,7 @@ std::optional<Refusal> Run::prepare() {
   }
   try {
     machine_.emplace(NesConfig{.rom = rom_,
+                               .console = options_.console,
                                .mapper = options_.mapper,
                                .submapper = options_.submapper,
                                .mirroring = options_.mirroring,

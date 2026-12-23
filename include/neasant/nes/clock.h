@@ -1,7 +1,8 @@
 #pragma once
 
-// The console's clock as values: the region, the master clock as the exact ratio it is
-// with the master cycles one frame takes, and when each frame of a run is owed.
+// The console's clock and identity as values: which console it is, the region, the
+// master clock as the exact ratio it is with the master cycles one frame takes, and when
+// each frame of a run is owed.
 
 #include <cstdint>
 
@@ -12,6 +13,16 @@ namespace neasant {
 // machine builds NTSC; Pal and Dendy are named so a host can state them, and are
 // refused at construction.
 enum class Region : std::uint8_t { Ntsc, Pal, Dendy };
+
+// Which console a machine is. An NES's 72-pin connector carries no audio from the
+// cartridge; a Famicom's 60-pin connector returns the 2A03's sound to the cartridge on
+// pin 45 and takes the cartridge's mix back on pin 46, so a board's sound hardware is heard
+// on a Famicom and silent on an NES (NESdev wiki, "Cartridge connector", the two pinouts,
+// Comparison and Signal descriptions; "ExROM": an American or European NES "must be
+// modified to output cartridge audio"). The two consoles also follow the DACs with
+// different filters (NESdev wiki, "APU Mixer"; apuFilter in apu.h). A machine is built as
+// one console and keeps it for its life.
+enum class Console : std::uint8_t { Nes, Famicom };
 
 // What a console of a region runs at: its master clock as an exact ratio, and the
 // master cycles one frame takes. NTSC's clock is 236 250 000 / 11 Hz, six times the
