@@ -171,6 +171,12 @@ Cartridge makeCartridge(std::span<const std::uint8_t> image, const CartridgeOver
       !overrides.chrRamBytes) {
     cartridge.chrRamBytes = 16384;
   }
+  // NESdev wiki, "MMC5", PRG-RAM configurations; "ExROM", Board Types: under an iNES header the
+  // PRG RAM is EKROM's 8 KB when the battery bit is set and ELROM's none when it is clear, the
+  // two boards the eight English-market cartridges are on; a NES 2.0 header declares its own.
+  if (header.format == HeaderFormat::Ines && cartridge.mapper == 5 && !overrides.prgRamBytes) {
+    cartridge.prgRamBytes = header.battery ? 8192 : 0;
+  }
   cartridge.battery = overrides.battery.value_or(header.battery);
   // NESdev wiki, "NES-EVENT", Disch Notes: the switches are the cartridge's, named by no
   // header.

@@ -230,6 +230,27 @@ neasant_add_test(nes_nes_event_test nes/nes_event_test.cpp)
 # authored-image helpers are the machine tests'.
 neasant_add_test(nes_console_test nes/console_test.cpp)
 
+# The MMC5 on the pins and on the machine: every shape boardFor accepts and each refusal by
+# message, the chip's power-on state, the four PRG modes over the ROM and the RAM pages with
+# the RAM/ROM bit, the four RAM configurations, the protect pair, the four CHR modes with the
+# ten-bit registers' bit sources and $5130, the sprites' set and the background's by the
+# sprite size, the rendering bits and the set written last, the nametable mapping with the
+# fill tile and colour and the extended RAM in its four modes on both buses, the multiplier,
+# the status register's read and write, the unmapped addresses, the scanline detector on
+# authored reads (three matching nametable reads and the next, the counter and the target,
+# the first detection's acknowledgement, the idle cycles, the console's own writes and reads,
+# the 241st detection, the reads that do not count, the fetch count naming the sprites'
+# reads), the board as a value; on the machine a program banking through the windows and
+# reading CHR through the data port, the detector following the chip's lines dot by dot, the
+# scanline interrupt reaching the CPU and acknowledged, the vector fetch ending the frame,
+# 8x16 sprites drawn from their own banks, snapshot and reset; the iNES RAM default from the
+# battery bit; the MMC5 CHR bank test driven through the pad and read from the nametable,
+# Quietust's ExRAM program running its raster code from the chip's RAM with its bars, and
+# the first bank test skipping for want of a source.
+neasant_add_test(nes_mmc5_test nes/mmc5_test.cpp nes/rom_harness.cpp)
+target_compile_definitions(nes_mmc5_test PRIVATE
+  NEASANT_NES_TEST_ROMS="${NEASANT_NES_TEST_ROMS}")
+
 # The machine around the core: construction from a config value and its refusals, one
 # CPU cycle a step with the reset sequence over the first seven, the master-cycle budget
 # and its overshoot, the bus decode over work RAM, the cartridge, open bus, the PPU's

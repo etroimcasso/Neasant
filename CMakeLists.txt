@@ -71,6 +71,7 @@ add_library(neasant STATIC
   src/mappers/uxrom.cpp
   src/mappers/cnrom.cpp
   src/mappers/mmc3.cpp
+  src/mappers/mmc5.cpp
   src/mappers/axrom.cpp
   src/mappers/mmc2.cpp
   src/mappers/mmc4.cpp

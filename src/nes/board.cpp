@@ -233,6 +233,44 @@ Board mmc3For(const Cartridge& cartridge, std::span<const std::uint8_t> ramSeed)
   return Board{board};
 }
 
+// Mapper 5 and what the ExROM boards can carry (NESdev wiki, "MMC5": the infobox, Banks, PRG
+// Bankswitching, PRG-RAM configurations; "ExROM", Board Types; "NES 2.0 submappers": no entry
+// for mapper 5).
+Board mmc5For(const Cartridge& cartridge, std::span<const std::uint8_t> ramSeed) {
+  // The PRG ROM: a power of two in 8 KB banks up to the chip's seven bank lines. The $E000
+  // window is the ROM's last 8 KB bank whatever their count, so 16 KB is enough.
+  const std::size_t prgRom = cartridge.prgRom.size();
+  if (prgRom < 16384 || prgRom > 1048576 || (prgRom & (prgRom - 1)) != 0) {
+    throw std::invalid_argument(
+        "MMC5 carries a power of two from 16 KB to 1 MB of PRG ROM in 8 KB banks; the header "
+        "declares " + std::to_string(prgRom) + " bytes");
+  }
+  // The CHR: ROM on every ExROM board, a power of two up to the ten-bit registers' 1 MB.
+  const std::size_t chrRom = cartridge.chrRom.size();
+  if (cartridge.chrRamBytes != 0 || chrRom < 8192 || chrRom > 1048576 ||
+      (chrRom & (chrRom - 1)) != 0) {
+    throw std::invalid_argument("MMC5 carries a power of two from 8 KB to 1 MB of CHR ROM in "
+                                "1 KB banks and no CHR RAM; the header declares " +
+                                chrDeclared(cartridge));
+  }
+  // The PRG RAM: ELROM's none, EKROM's 8 KB, ETROM's two 8 KB chips or EWROM's 32 KB.
+  const std::size_t prgRam = cartridge.prgRamBytes;
+  if (prgRam != 0 && prgRam != 8192 && prgRam != 16384 && prgRam != 32768) {
+    throw std::invalid_argument("MMC5's boards carry 0, 8, 16 or 32 KB of PRG RAM; the header "
+                                "declares " + std::to_string(prgRam) + " bytes");
+  }
+  // The nametables: the mapping register selects each nametable's source, the single
+  // screens among them, so horizontal, vertical and both single screens stand aside.
+  requireNoExtraNametables("MMC5", cartridge);
+  if (cartridge.submapper != 0) {
+    throw std::invalid_argument("no submapper of mapper 5 is defined; the header names " +
+                                std::to_string(cartridge.submapper));
+  }
+  Mmc5 board;
+  fillFromSeed(board.exram, ramSeed);
+  return Board{board};
+}
+
 // Mapper 7 and what AxROM can carry (NESdev wiki, "AxROM": the infobox, Board types,
 // Overview, Banks, Registers, Variants; "NES 2.0 submappers", 007).
 Board axromFor(const Cartridge& cartridge) {
@@ -695,6 +733,8 @@ Board boardFor(const Cartridge& cartridge, std::span<const std::uint8_t> ramSeed
       return cnromFor(cartridge);
     case 4:
       return mmc3For(cartridge, ramSeed);
+    case 5:
+      return mmc5For(cartridge, ramSeed);
     case 7:
       return axromFor(cartridge);
     case 9:
@@ -722,9 +762,10 @@ Board boardFor(const Cartridge& cartridge, std::span<const std::uint8_t> ramSeed
     default:
       throw std::invalid_argument("mapper " + std::to_string(cartridge.mapper) +
                                   " is not built; the boards built are 0 (NROM), 1 (MMC1), "
-                                  "2 (UxROM), 3 (CNROM), 4 (MMC3), 7 (AxROM), 9 (MMC2), "
-                                  "10 (MMC4), 11 (Color Dreams), 13 (CPROM), 34 (BNROM), "
-                                  "66 (GxROM), 105 (NES-EVENT), 118 (TxSROM), 119 (TQROM)");
+                                  "2 (UxROM), 3 (CNROM), 4 (MMC3), 5 (MMC5), 7 (AxROM), "
+                                  "9 (MMC2), 10 (MMC4), 11 (Color Dreams), 13 (CPROM), "
+                                  "34 (BNROM), 66 (GxROM), 105 (NES-EVENT), 118 (TxSROM), "
+                                  "119 (TQROM)");
   }
 }
 

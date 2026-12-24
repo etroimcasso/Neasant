@@ -33,8 +33,8 @@ embeddable. Pronounced "NESn't," like Peasant with an N.
 ## What is built
 
 The CPU, the machine around it, the PPU, the APU and the cartridge are built and documented, and
-NROM, MMC1, UxROM, CNROM, MMC3 with its TxSROM, TQROM and four-screen boards, MMC6, AxROM,
-MMC2, MMC4, Color Dreams, CPROM, BNROM, GxROM and NES-EVENT are the boards. The palette decoder,
+NROM, MMC1, UxROM, CNROM, MMC3 with its TxSROM, TQROM and four-screen boards, MMC6, MMC5,
+AxROM, MMC2, MMC4, Color Dreams, CPROM, BNROM, GxROM and NES-EVENT are the boards. The palette decoder,
 a second library beside the core, turns the picture's dots into colour with a table decoded from
 the chip's measured output or a `.pal` table of the host's own.
 `nes_player` runs a cartridge in a window with its sound and your controller, and two command-line

@@ -142,7 +142,8 @@ struct Cartridge {
 // declares. Bytes after the CHR area are not part of the cartridge. An iNES header cannot
 // declare CHR RAM beside CHR ROM, or more than the 8 KB a zero byte 5 infers, so on
 // mapper 119 the cartridge carries the 8 KB its board has beside the ROM, and on mapper 13
-// the 16 KB CPROM has, unless the overrides name a size.
+// the 16 KB CPROM has, and on mapper 5 the PRG RAM is 8 KB with the header's battery bit set
+// and none without, the EKROM and ELROM boards, unless the overrides name a size.
 [[nodiscard]] Cartridge makeCartridge(std::span<const std::uint8_t> image,
                                       const CartridgeOverrides& overrides = {});
 
