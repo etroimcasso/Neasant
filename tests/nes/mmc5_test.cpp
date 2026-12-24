@@ -1093,7 +1093,7 @@ TEST(Mmc5Board, TheUnmappedAddressesAreNobodys) {
   // NESdev wiki, "MMC5", Registers; MMC5A: the registers "present only in MMC5A".
   Rig rig(markedImage(mmc5Header(8, 1), 16, 8));
   for (const std::uint16_t address : std::initializer_list<std::uint16_t>{
-           0x4020, 0x4FFF, 0x5000, 0x5015, 0x5100, 0x5108, 0x5112, 0x5118, 0x512C, 0x5131,
+           0x4020, 0x4FFF, 0x5000, 0x5100, 0x5108, 0x5112, 0x5118, 0x512C, 0x5131,
            0x5200, 0x5207, 0x5208, 0x5209, 0x520A, 0x5800, 0x5BFF}) {
     EXPECT_EQ(rig.read(address), (CpuAnswer{false, 0x5A})) << std::hex << address;
   }
@@ -1102,7 +1102,12 @@ TEST(Mmc5Board, TheUnmappedAddressesAreNobodys) {
            0x5108, 0x5112, 0x5118, 0x512C, 0x5131, 0x5207, 0x520A, 0x5800}) {
     EXPECT_FALSE(rig.write(address, 0xFF)) << std::hex << address;
   }
-  EXPECT_EQ(rig.board, before);
+  // Every presentation moves the sound's divider and the pulses' timers; the writes change
+  // nothing else.
+  Board after = rig.board;
+  mmc5In(after).audioDivider = mmc5Of(before).audioDivider;
+  mmc5In(after).pulse = mmc5Of(before).pulse;
+  EXPECT_EQ(after, before);
 }
 
 TEST(Mmc5Board, BoardIsAValue) {

@@ -251,6 +251,22 @@ neasant_add_test(nes_mmc5_test nes/mmc5_test.cpp nes/rom_harness.cpp)
 target_compile_definitions(nes_mmc5_test PRIVATE
   NEASANT_NES_TEST_ROMS="${NEASANT_NES_TEST_ROMS}")
 
+# The MMC5's picture and sound side on the pins and on the machine: the three split
+# registers, the extended attributes' latch, palette and 4 KB bank under $5130 with fill
+# mode and the sprite window kept apart, the vertical split's columns by side and
+# threshold, its line counter loaded each frame and wrapping, its bank, the split off under
+# modes 2 and 3, the mask and outside a frame, the split and the extended attributes sharing
+# the RAM; on the machine the extended attributes drawing each tile from its own bank and
+# palette, the left and right splits drawn from the chip's RAM under the console's
+# horizontal scroll; the sound registers, the length counters and envelopes at the chip's
+# 7424-cycle clock, the timers stepping the sequencers with no period silencing them, the
+# status byte, the PCM level in write mode with a $00 raising the interrupt, read mode
+# taking the level from the bytes read below $C000, the level as the pulse curve and the
+# PCM step reversed; on a Famicom the PCM step and a pulse entering the output and on an
+# NES not, read mode's interrupt reaching the CPU, two machines agreeing and a snapshot
+# carrying the split and the sound.
+neasant_add_test(nes_mmc5_picture_test nes/mmc5_picture_test.cpp nes/rom_harness.cpp)
+
 # The machine around the core: construction from a config value and its refusals, one
 # CPU cycle a step with the reset sequence over the first seven, the master-cycle budget
 # and its overshoot, the bus decode over work RAM, the cartridge, open bus, the PPU's
