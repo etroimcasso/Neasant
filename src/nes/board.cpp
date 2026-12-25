@@ -531,6 +531,114 @@ Board gxromFor(const Cartridge& cartridge) {
   return Board{Gxrom{}};
 }
 
+// Whether a size is a power of two from `least` to `most`.
+bool powerOfTwoWithin(std::size_t bytes, std::size_t least, std::size_t most) noexcept {
+  return bytes >= least && bytes <= most && (bytes & (bytes - 1)) == 0;
+}
+
+// Mapper 67 and what the Sunsoft-3 board carries (NESdev wiki, "INES Mapper 067": Overview,
+// Banks, CHR bank 0…3, PRG bank; "NES 2.0 submappers": no entry for mapper 67).
+Board sunsoft3For(const Cartridge& cartridge) {
+  // The PRG ROM: one switched 16 KB bank and the fixed last, up to the page's 256 KB.
+  const std::size_t prgRom = cartridge.prgRom.size();
+  if (!powerOfTwoWithin(prgRom, 32768, 262144)) {
+    throw std::invalid_argument(
+        "Sunsoft-3 carries a power of two from 32 KB to 256 KB of PRG ROM in 16 KB banks; the "
+        "header declares " + std::to_string(prgRom) + " bytes");
+  }
+  // The CHR: ROM alone, behind the six bank pins' 128 KB.
+  if (cartridge.chrRamBytes != 0 || !powerOfTwoWithin(cartridge.chrRom.size(), 8192, 131072)) {
+    throw std::invalid_argument("Sunsoft-3 carries 8 to 128 KB of CHR ROM in 2 KB banks and no "
+                                "CHR RAM; the header declares " + chrDeclared(cartridge));
+  }
+  // The PRG RAM: none; the 8 KB an iNES header infers is carried in the cartridge and decoded
+  // by nothing.
+  const std::size_t prgRam = cartridge.prgRamBytes;
+  if (prgRam != 0 && prgRam != 8192) {
+    throw std::invalid_argument("Sunsoft-3 carries no PRG RAM; the header declares " +
+                                std::to_string(prgRam) + " bytes");
+  }
+  // The mirroring register drives CIRAM A10, so any arrangement the cartridge names stands
+  // aside; only a layout the console's RAM cannot give is refused.
+  requireNoExtraNametables("Sunsoft-3", cartridge);
+  if (cartridge.submapper != 0) {
+    throw std::invalid_argument("no submapper of mapper 67 is defined; the header names " +
+                                std::to_string(cartridge.submapper));
+  }
+  return Board{Sunsoft3{}};
+}
+
+// Mapper 68 and what the Sunsoft-4 board carries, the licensing IC refused by submapper
+// (NESdev wiki, "INES Mapper 068": Overview, Banks, $6000-$7FFF: Licensing IC, $F000-$FFFF:
+// PRG-ROM bank; "NES 2.0 submappers", 068).
+Board sunsoft4For(const Cartridge& cartridge) {
+  if (cartridge.submapper == 1) {
+    throw std::invalid_argument(
+        "submapper 1 of mapper 68 is Nantettatte!! Baseball's licensing IC and external ROM, "
+        "which are not in the image and not built");
+  }
+  if (cartridge.submapper != 0) {
+    throw std::invalid_argument("submapper " + std::to_string(cartridge.submapper) +
+                                " is not one of mapper 68's");
+  }
+  // The PRG ROM: one switched 16 KB bank and the fixed last, up to the page's 256 KB.
+  const std::size_t prgRom = cartridge.prgRom.size();
+  if (!powerOfTwoWithin(prgRom, 32768, 262144)) {
+    throw std::invalid_argument(
+        "Sunsoft-4 carries a power of two from 32 KB to 256 KB of PRG ROM in 16 KB banks; the "
+        "header declares " + std::to_string(prgRom) + " bytes");
+  }
+  if (cartridge.chrRamBytes != 0 || !powerOfTwoWithin(cartridge.chrRom.size(), 8192, 262144)) {
+    throw std::invalid_argument("Sunsoft-4 carries 8 to 256 KB of CHR ROM in 2 KB banks and no "
+                                "CHR RAM; the header declares " + chrDeclared(cartridge));
+  }
+  // The PRG RAM: the page's "Up to 8 KiB", or none under a header that names none, the window
+  // then nobody's.
+  const std::size_t prgRam = cartridge.prgRamBytes;
+  if (prgRam != 0 && prgRam != 8192) {
+    throw std::invalid_argument("Sunsoft-4 carries 8 KB of PRG RAM or none; the header declares " +
+                                std::to_string(prgRam) + " bytes");
+  }
+  // The nametable control drives CIRAM A10, so any arrangement the cartridge names stands
+  // aside; only a layout the console's RAM cannot give is refused.
+  requireNoExtraNametables("Sunsoft-4", cartridge);
+  return Board{Sunsoft4{}};
+}
+
+// Mapper 69 and what the FME-7, 5A and 5B boards carry (NESdev wiki, "Sunsoft FME-7": the
+// infobox, Differences between FME-7, 5A and 5B, Banks, PRG Bank 0; "NES 2.0 submappers": no
+// entry for mapper 69).
+Board fme7For(const Cartridge& cartridge) {
+  // The PRG ROM: 8 KB banks behind six bank bits, up to 512 KB; one switched bank and the
+  // fixed last, so 16 KB is enough.
+  const std::size_t prgRom = cartridge.prgRom.size();
+  if (!powerOfTwoWithin(prgRom, 16384, 524288)) {
+    throw std::invalid_argument(
+        "FME-7 carries a power of two from 16 KB to 512 KB of PRG ROM in 8 KB banks; the "
+        "header declares " + std::to_string(prgRom) + " bytes");
+  }
+  if (cartridge.chrRamBytes != 0 || !powerOfTwoWithin(cartridge.chrRom.size(), 8192, 262144)) {
+    throw std::invalid_argument("FME-7 carries 8 to 256 KB of CHR ROM in 1 KB banks and no CHR "
+                                "RAM; the header declares " + chrDeclared(cartridge));
+  }
+  // The PRG RAM: none, or a chip from 2 KB to the infobox's 512 KB, paged through the 8 KB
+  // window by command $8's bank bits.
+  const std::size_t prgRam = cartridge.prgRamBytes;
+  if (prgRam != 0 && !powerOfTwoWithin(prgRam, 2048, 524288)) {
+    throw std::invalid_argument("FME-7 carries no PRG RAM, or a power of two from 2 KB to "
+                                "512 KB banked in 8 KB pages; the header declares " +
+                                std::to_string(prgRam) + " bytes");
+  }
+  // Command $C drives CIRAM A10, so any arrangement the cartridge names stands aside; only a
+  // layout the console's RAM cannot give is refused.
+  requireNoExtraNametables("FME-7", cartridge);
+  if (cartridge.submapper != 0) {
+    throw std::invalid_argument("no submapper of mapper 69 is defined; the header names " +
+                                std::to_string(cartridge.submapper));
+  }
+  return Board{Fme7{}};
+}
+
 // Mapper 105 and what NES-EVENT carries (NESdev wiki, "NES-EVENT": the infobox, Parts,
 // Register, Disch Notes; "NES 2.0 submappers": no entry for mapper 105).
 Board nesEventFor(const Cartridge& cartridge) {
@@ -749,6 +857,12 @@ Board boardFor(const Cartridge& cartridge, std::span<const std::uint8_t> ramSeed
       return bnromFor(cartridge);
     case 66:
       return gxromFor(cartridge);
+    case 67:
+      return sunsoft3For(cartridge);
+    case 68:
+      return sunsoft4For(cartridge);
+    case 69:
+      return fme7For(cartridge);
     case 105:
       return nesEventFor(cartridge);
     case 118:
@@ -764,8 +878,8 @@ Board boardFor(const Cartridge& cartridge, std::span<const std::uint8_t> ramSeed
                                   " is not built; the boards built are 0 (NROM), 1 (MMC1), "
                                   "2 (UxROM), 3 (CNROM), 4 (MMC3), 5 (MMC5), 7 (AxROM), "
                                   "9 (MMC2), 10 (MMC4), 11 (Color Dreams), 13 (CPROM), "
-                                  "34 (BNROM), 66 (GxROM), 105 (NES-EVENT), 118 (TxSROM), "
-                                  "119 (TQROM)");
+                                  "34 (BNROM), 66 (GxROM), 67 (Sunsoft-3), 68 (Sunsoft-4), "
+                                  "69 (FME-7), 105 (NES-EVENT), 118 (TxSROM), 119 (TQROM)");
   }
 }
 

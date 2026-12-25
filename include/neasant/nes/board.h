@@ -12,6 +12,7 @@
 #include "neasant/mappers/cnrom.h"
 #include "neasant/mappers/color_dreams.h"
 #include "neasant/mappers/cprom.h"
+#include "neasant/mappers/fme7.h"
 #include "neasant/mappers/gxrom.h"
 #include "neasant/mappers/mmc1.h"
 #include "neasant/mappers/mmc2.h"
@@ -20,6 +21,8 @@
 #include "neasant/mappers/mmc5.h"
 #include "neasant/mappers/nes_event.h"
 #include "neasant/mappers/nrom.h"
+#include "neasant/mappers/sunsoft3.h"
+#include "neasant/mappers/sunsoft4.h"
 #include "neasant/mappers/uxrom.h"
 #include "neasant/nes/cartridge.h"
 
@@ -30,7 +33,7 @@
 namespace neasant {
 
 using Board = std::variant<Nrom, Mmc1, Uxrom, Cnrom, Mmc3, Mmc5, Axrom, Mmc2, Mmc4, ColorDreams,
-                           Cprom, Bnrom, Gxrom, NesEvent>;
+                           Cprom, Bnrom, Gxrom, Sunsoft3, Sunsoft4, Fme7, NesEvent>;
 
 // The board a cartridge's mapper number names, ready to answer. Throws
 // std::invalid_argument for a mapper that is not built, for a cartridge whose sizes or

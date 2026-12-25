@@ -182,8 +182,8 @@ TEST(ConsoleConfig, TheConsoleChangesTheOutputStageAndNothingElse) {
 
 // ---- AudioLevel ----
 
-// No board built carries sound hardware, so each answers 0, alone and through the
-// variant.
+// Each board without sound hardware answers 0, alone and through the variant; a board
+// with sound answers its level in its own test.
 TEST(AudioLevel, NromAnswersZero) {
   const Nrom board{};
   EXPECT_EQ(audioLevel(board), 0);

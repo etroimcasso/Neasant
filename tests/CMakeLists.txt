@@ -267,6 +267,30 @@ target_compile_definitions(nes_mmc5_test PRIVATE
 # carrying the split and the sound.
 neasant_add_test(nes_mmc5_picture_test nes/mmc5_picture_test.cpp nes/rom_harness.cpp)
 
+# The Sunsoft boards on the pins and on the machine: the FME-7's acceptance of every shape
+# and its refusals by message, its power-on state, the command port and the parameter port,
+# the eight CHR banks, the three PRG windows under the fixed last bank, command $8 mapping
+# ROM, a RAM page or open bus at $6000 with the enable read by the RAM's chip, the
+# arrangement on the CIRAM lines, the 16-bit counter stepping every CPU cycle while enabled
+# and the IRQ raised on its wrap and held until a control write, the select port reaching the
+# 5B alone; the 5B's sixteen registers through the two ports under the select's disable bits,
+# the tones flipping every sixteenth cycle times their period with 0 as 1, the noise register
+# shifting every thirty-second cycle times its period, the envelope stepping at its period
+# through every shape and reset by a shape write, the mixer register gating tone and noise,
+# the logarithmic DAC over the three channels, nothing halting a generator and the FME-7
+# carrying none; the Sunsoft-3's refusals, shapes and power-on state, its registers by
+# address bits 14-12 under bit 11, the counter loaded high then low and counting under bit 4,
+# its wrap raising the IRQ, pausing the counter and acknowledged by a write with bit 11 clear,
+# the arrangement; the Sunsoft-4's refusals with submapper 1 named, its shapes and power-on
+# state, the four CHR banks and the PRG bank with its RAM enable, the two nametable ROM banks
+# standing in for CIRAM under $E000 bit 4, the arrangement; each board as a value; on the
+# machine the FME-7's and the Sunsoft-3's interrupts reaching the CPU and acknowledged by
+# their handlers, the Sunsoft-4 drawing its nametables from CHR ROM, the 5B's level entering
+# a Famicom's output and not an NES's, a tone at the chip's clock, two Famicoms agreeing, a
+# snapshot carrying each board and another board's refused. The authored-image helpers are
+# the machine tests'.
+neasant_add_test(nes_sunsoft_test nes/sunsoft_test.cpp nes/rom_harness.cpp)
+
 # The machine around the core: construction from a config value and its refusals, one
 # CPU cycle a step with the reset sequence over the first seven, the master-cycle budget
 # and its overshoot, the bus decode over work RAM, the cartridge, open bus, the PPU's
