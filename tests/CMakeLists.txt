@@ -291,6 +291,30 @@ neasant_add_test(nes_mmc5_picture_test nes/mmc5_picture_test.cpp nes/rom_harness
 # the machine tests'.
 neasant_add_test(nes_sunsoft_test nes/sunsoft_test.cpp nes/rom_harness.cpp)
 
+# The VRC boards without sound on the pins and on the machine: the VRC2 and VRC4 on one
+# struct, boardFor's acceptance of every shape and its refusals by message with the
+# submappers the page knows no board for refused by name, the power-on state, the nine
+# wirings selecting the registers by two address lines and both pairings answering under
+# submapper 0, the two PRG selects under the fixed last two banks and the VRC4's swap mode,
+# the nametable register on the CIRAM lines, the CHR registers in two nibbles, nine bits on
+# the VRC4 and eight on the VRC2 with mapper 22's shift, the PRG RAM under the VRC4's enable
+# and the chip's own decode, the VRC2's latch read as each board wires it, the interrupt
+# unit's latch in nibbles, control and acknowledge, cycle mode and scanline mode clock by
+# clock, the VRC2 without the VRC4's features; the VRC1's refusals, shapes and power-on
+# state, its three PRG selects, the CHR selects with the control register's high bits, the
+# mirroring bit on the CIRAM lines and the four-screen RAM that ignores it; the VRC3's
+# refusals, shapes and power-on state, its PRG select and the latch's four nibbles, the
+# 16-bit counter tripping from $FFFF and the 8-bit mode counting the low byte alone, the
+# control and acknowledge registers; each board as a value; on the machine the VRC4's
+# interrupt reaching the CPU in cycle mode and in scanline mode, the VRC3's in both widths,
+# a snapshot carrying each board and another board's refused; and the VRC2a CHR banking
+# test drawing every bank frame by frame against its source, from NEASANT_NES_TEST_ROMS on
+# the CPU programs' terms. The harness and the authored-image helpers are the machine
+# tests'.
+neasant_add_test(nes_vrc_test nes/vrc_test.cpp nes/rom_harness.cpp)
+target_compile_definitions(nes_vrc_test PRIVATE
+  NEASANT_NES_TEST_ROMS="${NEASANT_NES_TEST_ROMS}")
+
 # The machine around the core: construction from a config value and its refusals, one
 # CPU cycle a step with the reset sequence over the first seven, the master-cycle budget
 # and its overshoot, the bus decode over work RAM, the cartridge, open bus, the PPU's
