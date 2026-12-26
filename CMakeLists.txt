@@ -78,6 +78,7 @@ add_library(neasant STATIC
   src/mappers/color_dreams.cpp
   src/mappers/cprom.cpp
   src/mappers/vrc24.cpp
+  src/mappers/vrc6.cpp
   src/mappers/bnrom.cpp
   src/mappers/gxrom.cpp
   src/mappers/sunsoft3.cpp

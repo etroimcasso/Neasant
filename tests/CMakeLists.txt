@@ -315,6 +315,23 @@ neasant_add_test(nes_vrc_test nes/vrc_test.cpp nes/rom_harness.cpp)
 target_compile_definitions(nes_vrc_test PRIVATE
   NEASANT_NES_TEST_ROMS="${NEASANT_NES_TEST_ROMS}")
 
+# The VRC6 on the pins and on the machine: boardFor's acceptance of every shape and its
+# refusals by message, the power-on state, the two variants reading address lines 0 and 1 the
+# other way about, the 16 KB and 8 KB PRG selects under the fixed last bank, the PRG RAM under
+# $B003's enable, the four CHR modes over the eight registers with PPU A10 passed through a
+# 2 KB bank or the register's low bit twice over, each nametable's register by mode, the
+# mirroring modes on the CIRAM lines and the ROM nametables answered from CHR ROM with the
+# console's RAM disabled, the interrupt unit's latch, control and acknowledge on both variants,
+# the board as a value; the sound registers' bits, a pulse stepping sixteen steps at its
+# period, the duty and the mode bit, the enable's reset of the phase with the divider kept,
+# the frequency control's halt and shifts, the sawtooth accumulating on every second clock and
+# clearing on the fourteenth step with the wrap above 42, the level as the linear DAC over the
+# three channels reversed; on the machine the interrupt reaching the CPU on mapper 26, a
+# pulse's level entering a Famicom's output and not an NES's, two Famicoms agreeing, a snapshot
+# carrying the board and another board's refused. The authored-image helpers are the machine
+# tests'.
+neasant_add_test(nes_vrc6_test nes/vrc6_test.cpp)
+
 # The machine around the core: construction from a config value and its refusals, one
 # CPU cycle a step with the reset sequence over the first seven, the master-cycle budget
 # and its overshoot, the bus decode over work RAM, the cartridge, open bus, the PPU's

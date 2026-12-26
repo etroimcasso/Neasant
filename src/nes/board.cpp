@@ -533,6 +533,41 @@ Board vrc24For(const Cartridge& cartridge) {
   return Board{Vrc24{}};
 }
 
+// Mappers 24 and 26 and what the VRC6 boards carry (NESdev wiki, "VRC6": the infobox, Banks, 16k
+// PRG Select, 8k PRG Select, PPU Banking Style; "NES 2.0 submappers": no entry for mappers 24
+// and 26).
+Board vrc6For(const Cartridge& cartridge) {
+  // The PRG ROM: the 16 KB select's four bits; the last 8 KB bank is fixed whatever the count,
+  // so one 16 KB bank is enough.
+  const std::size_t prgRom = cartridge.prgRom.size();
+  if (!powerOfTwoWithin(prgRom, 16384, 262144)) {
+    throw std::invalid_argument(
+        "VRC6 carries a power of two from 16 KB to 256 KB of PRG ROM in 16 KB and 8 KB banks; the "
+        "header declares " + std::to_string(prgRom) + " bytes");
+  }
+  // The CHR: ROM alone, behind the eight-bit registers' 256 KB.
+  if (cartridge.chrRamBytes != 0 || !powerOfTwoWithin(cartridge.chrRom.size(), 8192, 262144)) {
+    throw std::invalid_argument("VRC6 carries 8 to 256 KB of CHR ROM in 1 KB banks and no CHR "
+                                "RAM; the header declares " + chrDeclared(cartridge));
+  }
+  // The PRG RAM: the infobox's 8K, decoded under the control register's enable.
+  const std::size_t prgRam = cartridge.prgRamBytes;
+  if (prgRam != 0 && prgRam != 8192) {
+    throw std::invalid_argument("VRC6 carries 8 KB of PRG RAM or none; the header declares " +
+                                std::to_string(prgRam) + " bytes");
+  }
+  // The control register drives CIRAM A10 and selects the single screens, so any arrangement
+  // the cartridge names stands aside; "the three commercial VRC6 games neither provided extra
+  // nametable RAM, nor used ROM nametables".
+  requireNoExtraNametables("VRC6", cartridge);
+  if (cartridge.submapper != 0) {
+    throw std::invalid_argument("no submapper of mapper " + std::to_string(cartridge.mapper) +
+                                " is defined; the header names " +
+                                std::to_string(cartridge.submapper));
+  }
+  return Board{Vrc6{}};
+}
+
 // Mapper 34 and what BNROM carries, NINA-001 refused by name (NESdev wiki, "INES Mapper
 // 034": the opening's rule by CHR size and submapper, BNROM's infobox, Banks and Register;
 // "NES 2.0 submappers", 034).
@@ -994,6 +1029,9 @@ Board boardFor(const Cartridge& cartridge, std::span<const std::uint8_t> ramSeed
     case 23:
     case 25:
       return vrc24For(cartridge);
+    case 24:
+    case 26:
+      return vrc6For(cartridge);
     case 34:
       return bnromFor(cartridge);
     case 66:
@@ -1023,9 +1061,10 @@ Board boardFor(const Cartridge& cartridge, std::span<const std::uint8_t> ramSeed
                                   " is not built; the boards built are 0 (NROM), 1 (MMC1), "
                                   "2 (UxROM), 3 (CNROM), 4 (MMC3), 5 (MMC5), 7 (AxROM), "
                                   "9 (MMC2), 10 (MMC4), 11 (Color Dreams), 13 (CPROM), "
-                                  "21 (VRC4), 22 (VRC2), 23 (VRC2, VRC4), 25 (VRC2, VRC4), "
-                                  "34 (BNROM), 66 (GxROM), 67 (Sunsoft-3), 68 (Sunsoft-4), "
-                                  "69 (FME-7), 73 (VRC3), 75 (VRC1), 105 (NES-EVENT), "
+                                  "21 (VRC4), 22 (VRC2), 23 (VRC2, VRC4), 24 (VRC6), "
+                                  "25 (VRC2, VRC4), 26 (VRC6), 34 (BNROM), 66 (GxROM), "
+                                  "67 (Sunsoft-3), 68 (Sunsoft-4), 69 (FME-7), 73 (VRC3), "
+                                  "75 (VRC1), 105 (NES-EVENT), "
                                   "118 (TxSROM), 119 (TQROM)");
   }
 }
