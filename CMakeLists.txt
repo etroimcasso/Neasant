@@ -86,6 +86,7 @@ add_library(neasant STATIC
   src/mappers/fme7.cpp
   src/mappers/vrc3.cpp
   src/mappers/vrc1.cpp
+  src/mappers/vrc7.cpp
   src/mappers/nes_event.cpp
   src/ppu/ppu.cpp
   src/apu/apu.cpp

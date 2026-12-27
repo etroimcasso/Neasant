@@ -1445,7 +1445,8 @@ TEST(Vrc1Board, BoardForRefusals) {
             "no submapper of mapper 75 is defined; the header names 1");
   const std::string unbuilt = refusal(inesHeader({.mapper = 255}));
   EXPECT_TRUE(unbuilt.starts_with("mapper 255" + std::string(kNotBuilt))) << unbuilt;
-  EXPECT_NE(unbuilt.find("69 (FME-7), 73 (VRC3), 75 (VRC1), 105 (NES-EVENT)"), std::string::npos)
+  EXPECT_NE(unbuilt.find("69 (FME-7), 73 (VRC3), 75 (VRC1), 85 (VRC7), 105 (NES-EVENT)"),
+            std::string::npos)
       << unbuilt;
   for (const Board& board :
        {boardFor(cartridgeOf(vrcHeader(75, 8, 16), {.mirroring = Mirroring::FourScreen})),
@@ -1754,7 +1755,8 @@ TEST(Vrc3Board, BoardForRefusals) {
   EXPECT_EQ(refusal(vrcNes2Header(73, 8, 0, 1, 0, 0, false, true, 7)),
             "no submapper of mapper 73 is defined; the header names 1");
   const std::string unbuilt = refusal(inesHeader({.mapper = 255}));
-  EXPECT_NE(unbuilt.find("69 (FME-7), 73 (VRC3), 75 (VRC1), 105 (NES-EVENT)"), std::string::npos)
+  EXPECT_NE(unbuilt.find("69 (FME-7), 73 (VRC3), 75 (VRC1), 85 (VRC7), 105 (NES-EVENT)"),
+            std::string::npos)
       << unbuilt;
 }
 

@@ -810,6 +810,41 @@ Board vrc1For(const Cartridge& cartridge, std::span<const std::uint8_t> ramSeed)
   return Board{board};
 }
 
+// Mapper 85 and what the VRC7 boards carry, the wiring by submapper (NESdev wiki, "VRC7": the
+// infobox, Banks, Registers; "NES 2.0 submappers", 085).
+Board vrc7For(const Cartridge& cartridge) {
+  // The PRG ROM: the six bits of a select; the last 8 KB bank is fixed whatever the count, so two
+  // banks are enough.
+  const std::size_t prgRom = cartridge.prgRom.size();
+  if (!powerOfTwoWithin(prgRom, 16384, 524288)) {
+    throw std::invalid_argument(
+        "VRC7 carries a power of two from 16 KB to 512 KB of PRG ROM in 8 KB banks; the header "
+        "declares " + std::to_string(prgRom) + " bytes");
+  }
+  // The CHR: ROM or RAM behind the eight-bit registers, "If CHR-RAM is used instead of CHR-ROM,
+  // the banking feature is still functional".
+  const std::size_t chrRom = cartridge.chrRom.size();
+  const std::size_t chrRam = cartridge.chrRamBytes;
+  if ((chrRom != 0 && chrRam != 0) || !powerOfTwoWithin(chrRom + chrRam, 8192, 262144)) {
+    throw std::invalid_argument("VRC7 carries 8 to 256 KB of CHR, ROM or RAM, in 1 KB banks; the "
+                                "header declares " + chrDeclared(cartridge));
+  }
+  // The PRG RAM: the infobox's 8K, decoded under the control register's enable.
+  const std::size_t prgRam = cartridge.prgRamBytes;
+  if (prgRam != 0 && prgRam != 8192) {
+    throw std::invalid_argument("VRC7 carries 8 KB of PRG RAM or none; the header declares " +
+                                std::to_string(prgRam) + " bytes");
+  }
+  // The control register drives CIRAM A10 and selects the single screens, so any arrangement the
+  // cartridge names stands aside.
+  requireNoExtraNametables("VRC7", cartridge);
+  if (cartridge.submapper > 2) {
+    throw std::invalid_argument("submapper " + std::to_string(cartridge.submapper) +
+                                " is not one of mapper 85's");
+  }
+  return Board{Vrc7{}};
+}
+
 // Mapper 105 and what NES-EVENT carries (NESdev wiki, "NES-EVENT": the infobox, Parts,
 // Register, Disch Notes; "NES 2.0 submappers": no entry for mapper 105).
 Board nesEventFor(const Cartridge& cartridge) {
@@ -1046,6 +1081,8 @@ Board boardFor(const Cartridge& cartridge, std::span<const std::uint8_t> ramSeed
       return vrc3For(cartridge);
     case 75:
       return vrc1For(cartridge, ramSeed);
+    case 85:
+      return vrc7For(cartridge);
     case 105:
       return nesEventFor(cartridge);
     case 118:
@@ -1064,7 +1101,7 @@ Board boardFor(const Cartridge& cartridge, std::span<const std::uint8_t> ramSeed
                                   "21 (VRC4), 22 (VRC2), 23 (VRC2, VRC4), 24 (VRC6), "
                                   "25 (VRC2, VRC4), 26 (VRC6), 34 (BNROM), 66 (GxROM), "
                                   "67 (Sunsoft-3), 68 (Sunsoft-4), 69 (FME-7), 73 (VRC3), "
-                                  "75 (VRC1), 105 (NES-EVENT), "
+                                  "75 (VRC1), 85 (VRC7), 105 (NES-EVENT), "
                                   "118 (TxSROM), 119 (TQROM)");
   }
 }

@@ -332,6 +332,23 @@ target_compile_definitions(nes_vrc_test PRIVATE
 # tests'.
 neasant_add_test(nes_vrc6_test nes/vrc6_test.cpp)
 
+# The VRC7 on the pins and on the machine: boardFor's acceptance of every shape and its
+# refusals by message, the power-on state, the three wirings reading address line 3, line 4
+# or either as the register line, the three PRG selects under the fixed last bank, the PRG RAM
+# under $E000's enable, the eight CHR selects over CHR ROM and over CHR RAM, the nametable
+# register on the CIRAM lines, the interrupt unit's latch, control and acknowledge on every
+# wiring, the two sound ports with the chip's waits of 6 and 42 cycles, the reset bit closing
+# them and the board without the resonator taking nothing, the board as a value; the core's
+# registers through the ports, the fixed patch set, a sample every 72 clocks, a keyed note's
+# sine from phase zero at its frequency, the envelope's attack, decay, sustain and release at
+# the key-scaled rates, the modulator's bend and the feedback, the total level, volume, key
+# level scaling and rectification, the two oscillators and the test register, the level as the
+# six carriers summed, the reset bit clearing the core but the vibrato; on the machine the
+# interrupt reaching the CPU, a snapshot carrying the board and another board's refused, a
+# note's level entering a Famicom's output and not an NES's, two Famicoms agreeing. The
+# authored-image helpers are the machine tests'.
+neasant_add_test(nes_vrc7_test nes/vrc7_test.cpp)
+
 # The machine around the core: construction from a config value and its refusals, one
 # CPU cycle a step with the reset sequence over the first seven, the master-cycle budget
 # and its overshoot, the bus decode over work RAM, the cartridge, open bus, the PPU's
