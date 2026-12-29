@@ -149,23 +149,32 @@ TEST(ConsoleConfig, TheDefaultIsTheNes) {
 
 // The console is the machine's identity, read back from it and named nowhere in the
 // state: an idle Famicom and an idle NES hold equal states before the first cycle and
-// after the reset sequence's seven, both stages standing on the 8074 the DACs start at.
+// after the reset sequence's seven, both stages standing on the 8074 the DACs start at,
+// but for the PPU's warm-up window, open on the NES and closed on the Famicom (NESdev
+// wiki, "Errata", Reset; "PPU power up state").
 TEST(ConsoleConfig, AFamicomIsBuiltFromTheFieldAndStandsOutsideTheState) {
   const Bytes image = idleImage();
   Nes fc(famicom(image));
   Nes nes(NesConfig{.rom = image});
   EXPECT_EQ(fc.console(), Console::Famicom);
-  EXPECT_EQ(fc.state(), nes.state());
+  EXPECT_FALSE(fc.state().ppu.warmingUp);
+  EXPECT_TRUE(nes.state().ppu.warmingUp);
+  NesState expected = nes.state();
+  expected.ppu.warmingUp = false;
+  EXPECT_EQ(fc.state(), expected);
   stepCycles(fc, 7);
   stepCycles(nes, 7);
-  EXPECT_EQ(fc.state(), nes.state());
+  expected = nes.state();
+  expected.ppu.warmingUp = false;
+  EXPECT_EQ(fc.state(), expected);
 }
 
-// The two consoles run the same machine and differ in the output stage alone: after a
-// step of the DMC's level, the states differ only in the stage's levels and the
-// decimator's sum. A state taken on a Famicom is accepted by an NES of the same
-// cartridge, which stays an NES.
-TEST(ConsoleConfig, TheConsoleChangesTheOutputStageAndNothingElse) {
+// The two consoles run the same machine and differ in the output stage and the PPU's
+// warm-up alone: after a step of the DMC's level, the states differ only in the stage's
+// levels, the decimator's sum and the warm-up window, the program writing no PPU port. A
+// state taken on a Famicom is accepted by an NES of the same cartridge, which stays an
+// NES.
+TEST(ConsoleConfig, TheConsoleChangesTheOutputStageAndTheWarmUpAndNothingElse) {
   const Bytes image = levelImage();
   Nes nes(NesConfig{.rom = image});
   Nes fc(famicom(image));
@@ -175,6 +184,7 @@ TEST(ConsoleConfig, TheConsoleChangesTheOutputStageAndNothingElse) {
   NesState patched = fc.state();
   patched.apu.filter = nes.state().apu.filter;
   patched.apu.decimator = nes.state().apu.decimator;
+  patched.ppu.warmingUp = nes.state().ppu.warmingUp;
   EXPECT_EQ(patched, nes.state());
   EXPECT_NO_THROW(nes.restore(fc.state()));
   EXPECT_EQ(nes.console(), Console::Nes);

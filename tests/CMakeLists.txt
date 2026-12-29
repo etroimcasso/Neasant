@@ -389,8 +389,9 @@ neasant_add_test(nes_namco_test nes/namco_test.cpp)
 # with the mirroring bit, its two 2 KB CHR registers keeping their whole byte over 512 KB and
 # its four 1 KB ones over the first 256 KB, writes above $BFFF landing nowhere; each board as
 # a value; on the machine the SS88006's interrupt reaching the CPU counted to the cycle, a
-# snapshot of each board carrying it with another board's refused, two machines agreeing. The
-# authored-image helpers are the machine tests'.
+# snapshot of each board carrying it with another board's refused, two machines agreeing; a
+# Famicom's PPU taking register writes from power-on, where an NES's warm-up window drops them,
+# and running on through a reset. The authored-image helpers are the machine tests'.
 neasant_add_test(nes_irem_jaleco_taito_test nes/irem_jaleco_taito_test.cpp)
 
 # The machine around the core: construction from a config value and its refusals, one

@@ -1833,8 +1833,11 @@ the rows are the "PPU frame timing" page's five outcomes in order; under the oth
 At power-on `$2000`, `$2001`, the OAM address, the scroll file, the read buffer and the I/O bus
 are 0, and the counter is at dot 0 of scanline 0 of an even frame. The vertical-blank flag is what
 `NesConfig::vblankAtPowerOn` says, clear by default, and the three memories hold the seed, the
-palette's entries kept to six bits. A warm-up window opens at power-on and at reset and closes at
-dot 1 of scanline 261, the chip's first pre-render line. While it stands, a write to `$2000`,
+palette's entries kept to six bits. On an NES a warm-up window opens at power-on and at reset and
+closes at dot 1 of scanline 261, the chip's first pre-render line; a Famicom's console drives no
+reset into the PPU, so a machine built with `NesConfig::console` set to `Famicom` starts with
+`warmingUp` clear and takes the four ports' writes from its first cycle (NESdev wiki, "Errata",
+Reset: the window is the NES-001's; "PPU power up state"). While it stands, a write to `$2000`,
 `$2001`, `$2005` or `$2006` loads the I/O bus and does nothing else, the toggle does not move, and
 the read buffer is held at zero; the other ports work. From power-on the window closes in machine
 cycle 29667, 29 660 cycles after the reset sequence ends; the pages give around 29658 CPU cycles
@@ -1855,7 +1858,7 @@ registers", the opening paragraph).
 | `t`, `x`, `w` | 0, 0, clear | 0, 0, clear |
 | `readBuffer` | 0 | 0 |
 | `ioLatch` and its decay counts | 0, nothing driven | kept |
-| `warmingUp` | open | open |
+| `warmingUp` | open; clear on a Famicom | open |
 | `dot`, `scanline`, `odd` | 0, 0, even | 0, 0, even |
 | `ciram`, `oam` | the seed | kept |
 | `oamRowDecay` | the config's count in dots, or 0 | kept |
@@ -1881,8 +1884,10 @@ machine.run(15u * 12u);
 
 ### The reset line
 
-The machine's reset line resets the chip with the CPU, as a front-loading console's does, and
-`ppuReset` is the chip's half (NESdev wiki, "PPU power up state").
+On an NES the machine's reset line resets the chip with the CPU, as a front-loading console's
+does, and `ppuReset` is the chip's half; on a Famicom the reset line reaches the CPU alone and the
+chip runs on untouched (NESdev wiki, "PPU power up state": "On top-loaders (Famicom, NES-101),
+only the CPU is reset").
 
 ```cpp
 neasant::PpuState running;

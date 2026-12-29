@@ -179,7 +179,8 @@ struct NesConfig {
 - `vblankAtPowerOn` is the vertical-blank flag's value at power-on, random on the hardware and
   often found set (NESdev wiki, "PPU power up state", the note on the VBL flag); clear by
   default, so a program that waits for the flag twice from power-on waits out the first
-  vertical blank and its writes to the gated ports land after the warm-up window
+  vertical blank and its writes to the gated ports land after an NES's warm-up window, which a
+  Famicom's PPU does not have
   ([the PPU page's power-on section](ppu.md#power-on-reset-and-the-warm-up)).
 - `ppuOpenBusDecay` is how long a bit of the PPU's I/O bus keeps a value, in master cycles, 0
   for ever. The default is a reading of an NTSC NES at power-on, which
@@ -467,8 +468,10 @@ own PRG RAM and CHR RAM.
 
 ## The reset line
 
-`reset()` is the console's reset line pulled and let go, which resets the CPU and the PPU
-together as a front-loading console's does (NESdev wiki, "PPU power up state"). The CPU's reset
+`reset()` is the console's reset line pulled and let go. On an NES it resets the CPU and the PPU
+together, as a front-loading console's does; on a Famicom it resets the CPU alone and the PPU
+runs on (NESdev wiki, "PPU power up state": "On top-loaders (Famicom, NES-101), only the CPU is
+reset"). The CPU's reset
 sequence is pending again and runs on the next seven cycles. What a reset initializes takes its
 value, and everything else keeps what it held:
 
@@ -478,8 +481,8 @@ value, and everything else keeps what it held:
 | the APU | every channel disabled with its length counter at 0, the DMC's sample stopped with its interrupt flag clear and its level's low bit kept, the frame interrupt flag clear, the triangle's sequencer at its first step, the sequence restarting on the next cycle in the mode last written to `$4017`; the inhibit bit, the halt bits, the channels' registers, timers, envelopes and sweeps, the noise's shift register, the DMC's buffer and output unit, the output stage and the output's decimator kept ([the APU page](apu.md#power-on-and-reset)) |
 | the DMA unit | a transfer or a fetch under way ends and the CPU is released; the page latch keeps its byte |
 | the frames not yet drained | discarded |
-| the picture in progress | dropped: the first picture begun after the reset is the next handed over |
-| the PPU | `$2000`, `$2001`, the temporary address, the fine X scroll, the write toggle and the read buffer cleared; the counter at dot 0 of scanline 0 of an even frame; the warm-up window open; the vertical-blank flag, the OAM address, the current address, the I/O bus and the memories kept ([the PPU page](ppu.md#the-reset-line)) |
+| the picture in progress | on an NES dropped: the first picture begun after the reset is the next handed over; on a Famicom kept |
+| the PPU | on an NES `$2000`, `$2001`, the temporary address, the fine X scroll, the write toggle and the read buffer cleared; the counter at dot 0 of scanline 0 of an even frame; the warm-up window open; the vertical-blank flag, the OAM address, the current address, the I/O bus and the memories kept ([the PPU page](ppu.md#the-reset-line)); on a Famicom untouched |
 | the board | what it held: no reset line reaches the cartridge ([the boards page](boards.md#how-the-console-reaches-a-board)) |
 | work RAM, PRG RAM, CHR RAM, the open bus, the strobe, the shift registers, the pads, the master counters, the observers | what they held |
 

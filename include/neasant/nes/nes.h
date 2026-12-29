@@ -63,7 +63,10 @@ struct NesConfig {
   // console's output (Console in clock.h). Under Nes a board's sound never reaches the
   // output and the output stage is the NES's two filters; under Famicom the board's level
   // is added to the mixer's every cycle and the stage is the Famicom's one high-pass
-  // (apuFilter in apu.h). The header's console type says nothing about it: an NES 2.0
+  // (apuFilter in apu.h). The console also decides the PPU's reset line: an NES drives
+  // it at power-on and at reset, opening the PPU's warm-up window, and a Famicom drives
+  // it at neither (Nes::Nes and Nes::reset). The header's console type says nothing about
+  // it: an NES 2.0
   // header names the NES and the Famicom with one value, so a Vs. System or PlayChoice
   // image is refused as before and the field is the host's statement about the console
   // the cartridge is in, which decides the same cartridge's sound on the two.
@@ -334,8 +337,9 @@ class Nes {
   // Builds the machine at power-on: the CPU with its reset sequence pending, every RAM
   // holding the seed, the APU at its power-on state (ApuState's defaults), the open bus
   // zero, the PPU with its registers at their power-on values, its
-  // vertical-blank flag as the config says, its warm-up window open and its counter at
-  // the first dot (NESdev wiki, "PPU power up state"), the ports empty with their
+  // vertical-blank flag as the config says, its counter at the first dot and, on an NES,
+  // its warm-up window open, a Famicom's PPU taking register writes from the first cycle
+  // (NESdev wiki, "PPU power up state"; "Errata", Reset), the ports empty with their
   // registers clear, the DMA unit idle, no observer set, no frame queued, the picture's
   // storage allocated, and the master counter at zero. The first seven cycles run the
   // reset sequence to the reset vector. Throws std::invalid_argument as NesConfig says. A
@@ -356,21 +360,23 @@ class Nes {
   [[nodiscard]] const NesState& state() const noexcept { return state_; }
   void restore(const NesState& state);
 
-  // The console's reset line, pulled and let go, which resets the CPU and the PPU
-  // together as a front-loading console's does (NESdev wiki, "PPU power up state"). The
+  // The console's reset line, pulled and let go. On an NES it resets the CPU and the PPU
+  // together, as a front-loading console's does; on a Famicom it resets the CPU alone,
+  // and the PPU and the picture in progress run on untouched (NESdev wiki, "PPU power up
+  // state": "On top-loaders (Famicom, NES-101), only the CPU is reset"). The
   // CPU's reset sequence is pending again and runs on the next cycles, keeping A, X, Y
   // and every flag but I, and a jammed core is released (NESdev wiki, "CPU power up
   // state", CPU). A transfer or a fetch the DMA unit has under way ends there and the CPU
   // is released (NESdev wiki, "CPU pinout", /RST). The APU is as apuReset leaves it:
   // every channel disabled with its counter at 0, the DMC's sample stopped with its
   // level's low bit kept, the frame interrupt flag clear, the triangle at its first step,
-  // the sequence restarting in the mode last written. The PPU is as ppuReset leaves it:
-  // its counter back at the top of the picture and its warm-up window open, its flag, its
-  // address and its memories kept. Work RAM, PRG RAM, CHR RAM, the open
+  // the sequence restarting in the mode last written. On an NES the PPU is as ppuReset
+  // leaves it: its counter back at the top of the picture and its warm-up window open,
+  // its flag, its address and its memories kept. Work RAM, PRG RAM, CHR RAM, the open
   // bus, the strobe, the shift registers, the pads, the DMA page, the master counters
   // and the observers keep what they hold, and the output keeps its place in the sample
-  // under way; the frames not yet drained are discarded and the picture in progress is
-  // dropped. Call it between step() and run() calls.
+  // under way; the frames not yet drained are discarded, and on an NES the picture in
+  // progress is dropped. Call it between step() and run() calls.
   void reset();
 
   // The region the machine was built for, the console it is, the CPU-PPU alignment it was

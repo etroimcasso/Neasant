@@ -24,9 +24,11 @@
 // League's wiring; the SS88006's nibble registers, its PRG RAM under the protect pair, its four
 // arrangements, its counter in four widths with the reload and the acknowledges, and its sound
 // register; the TC0190's two PRG selects with the mirroring bit and its six CHR registers with
-// the 2 KB banks' whole byte. Each case names the NESdev wiki page and section it is read from:
-// "INES Mapper 032", "INES Mapper 018", "INES Mapper 033", "NES 2.0 submappers", "Mirroring",
-// "Cartridge connector", "iNES", "NES 2.0", "CPU interrupts" and "APU Frame Counter".
+// the 2 KB banks' whole byte; and a Famicom's PPU, which no reset line reaches, taking register
+// writes from power-on and running on through a reset. Each case names the NESdev wiki page and
+// section it is read from: "INES Mapper 032", "INES Mapper 018", "INES Mapper 033", "NES 2.0
+// submappers", "Mirroring", "Cartridge connector", "iNES", "NES 2.0", "CPU interrupts", "APU
+// Frame Counter", "PPU power up state" and "Errata".
 
 namespace {
 
@@ -1617,6 +1619,66 @@ TEST(BoardsMachine, ASnapshotCarriesEachBoardWithAnotherBoardsRefused) {
   EXPECT_EQ(restoreRefusal(a, g.state()), refused);
   EXPECT_EQ(restoreRefusal(g, t.state()), refused);
   EXPECT_EQ(restoreRefusal(t, a.state()), refused);
+}
+
+// ---- FamicomPpu ----
+
+// LDA #$80; STA $2000; a jump to itself at $E005: the NMI enabled on CPU cycle 13, inside the
+// first frame, as Magic John's reset code enables it on cycle 9 221.
+const Bytes kEarlyNmiProgram{0xA9, 0x80, 0x8D, 0x00, 0x20, 0x4C, 0x05, 0xE0};
+
+// "Errata", Reset: "On NES-001 frontloader consoles, after power-on or reset, the PPU refuses
+// to accept data written to the PPUCTRL ($2000), PPUMASK ($2001), PPUSCROLL ($2005), and
+// PPUADDR ($2006) registers for about the length of one frame"; "PPU power up state": on the
+// Famicom "only the CPU is reset".
+TEST(FamicomPpu, PowerOnTakesPpuWritesFromTheFirstCycle) {
+  const Bytes image = programImage(boardHeader(18, 8, 16), 16, kEarlyNmiProgram);
+  Nes fc(NesConfig{.rom = image, .console = neasant::Console::Famicom});
+  Nes nes(NesConfig{.rom = image});
+  EXPECT_FALSE(fc.state().ppu.warmingUp);
+  EXPECT_TRUE(nes.state().ppu.warmingUp);
+  stepCycles(fc, 12);
+  stepCycles(nes, 12);
+  EXPECT_EQ(fc.state().ppu.ctrl, 0);
+  stepCycles(fc, 1);  // 13: the store's write
+  stepCycles(nes, 1);
+  EXPECT_EQ(fc.state().ppu.ctrl, 0x80) << "the Famicom's PPU takes the write";
+  EXPECT_EQ(nes.state().ppu.ctrl, 0) << "the NES's PPU is in its warm-up window";
+  EXPECT_TRUE(nes.state().ppu.warmingUp);
+  // The first vertical blank: the Famicom's NMI enters the handler, which is the program's
+  // own start, so the stack holds the return; the NES's PPU never saw the enable.
+  (void)fc.run(kFrame);
+  (void)nes.run(kFrame);
+  EXPECT_EQ(fc.state().ppu.ctrl, 0x80);
+  EXPECT_EQ(nes.state().ppu.ctrl, 0);
+  EXPECT_FALSE(nes.state().ppu.warmingUp) << "the window closed at the pre-render line";
+  EXPECT_LT(fc.state().cpu.s, nes.state().cpu.s) << "the NMI pushed three bytes";
+}
+
+// "PPU power up state": "On front-loading consoles (NES-001), the Reset button on the Control
+// Deck resets both the CPU and PPU. On top-loaders (Famicom, NES-101), only the CPU is reset."
+TEST(FamicomPpu, ResetLeavesTheFamicomsPpuRunning) {
+  const Bytes image = programImage(boardHeader(18, 8, 16), 16, kEarlyNmiProgram);
+  Nes fc(NesConfig{.rom = image, .console = neasant::Console::Famicom});
+  Nes nes(NesConfig{.rom = image});
+  (void)fc.run(kFrame + 1000 * 12);
+  (void)nes.run(kFrame + 1000 * 12);
+  const auto running = fc.state().ppu;
+  EXPECT_NE(running.scanline, 0);
+  fc.reset();
+  EXPECT_EQ(fc.state().ppu, running) << "the PPU untouched";
+  EXPECT_FALSE(fc.state().ppu.warmingUp);
+  EXPECT_EQ(fc.state().ppu.ctrl, 0x80);
+  nes.reset();
+  EXPECT_TRUE(nes.state().ppu.warmingUp) << "the window open again";
+  EXPECT_EQ(nes.state().ppu.scanline, 0);
+  EXPECT_EQ(nes.state().ppu.dot, 0);
+  // After the reset the Famicom's program enables the NMI again at once; the NES's write lands
+  // in the window and is lost.
+  stepCycles(fc, 13);
+  stepCycles(nes, 13);
+  EXPECT_EQ(fc.state().ppu.ctrl, 0x80);
+  EXPECT_EQ(nes.state().ppu.ctrl, 0);
 }
 
 }  // namespace

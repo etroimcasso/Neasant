@@ -166,6 +166,12 @@ Nes::Nes(NesConfig config)
   }
   // NESdev wiki, "PPU power up state", the note on the VBL flag: random at power-on.
   state_.ppu.vblank = config.vblankAtPowerOn;
+  // NESdev wiki, "Errata", Reset: "On NES-001 frontloader consoles, after power-on or
+  // reset, the PPU refuses to accept data written to" $2000, $2001, $2005 and $2006 for
+  // about a frame; "PPU power up state": on the Famicom "only the CPU is reset", the
+  // console driving no reset into the PPU. A Famicom's PPU takes the writes from the
+  // first cycle.
+  if (console_ == Console::Famicom) state_.ppu.warmingUp = false;
   state_.apuPhase = config.apuPhase;
   // NESdev wiki, "PPU frame timing", CPU-PPU Clock Alignment: the first CPU cycle begins 0
   // to 3 master cycles before the PPU's nearest following dot.
@@ -216,12 +222,15 @@ void Nes::reset() {
   state_.dma.dmcStage = DmcStage::Idle;
   state_.dma.dmcDelay = 0;
   cpu_.setRdyLine(true);
-  // NESdev wiki, "PPU power up state": a front-loading console's reset line resets the
-  // PPU with the CPU.
-  ppuReset(state_.ppu);
   state_.cpu = cpu_.state();
   frames_.clear();
-  pictureWhole_ = false;
+  // NESdev wiki, "PPU power up state": "On front-loading consoles (NES-001), the Reset
+  // button on the Control Deck resets both the CPU and PPU. On top-loaders (Famicom,
+  // NES-101), only the CPU is reset." A Famicom's PPU runs on with its picture whole.
+  if (console_ == Console::Nes) {
+    ppuReset(state_.ppu);
+    pictureWhole_ = false;
+  }
 }
 
 std::uint64_t Nes::step() {
