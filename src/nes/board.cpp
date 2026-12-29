@@ -466,6 +466,38 @@ Board cpromFor(const Cartridge& cartridge) {
   return Board{Cprom{}};
 }
 
+// Mapper 18 and what the SS88006 boards carry (NESdev wiki, "INES Mapper 018": the infobox,
+// Banks, Registers; "NES 2.0 submappers": no entry for mapper 18).
+Board ss88006For(const Cartridge& cartridge) {
+  // The PRG ROM: the selects' six bits; the last bank is fixed whatever the count, so two banks
+  // are enough.
+  const std::size_t prgRom = cartridge.prgRom.size();
+  if (!powerOfTwoWithin(prgRom, 16384, 524288)) {
+    throw std::invalid_argument(
+        "SS88006 carries a power of two from 16 KB to 512 KB of PRG ROM in 8 KB banks; the "
+        "header declares " + std::to_string(prgRom) + " bytes");
+  }
+  // The CHR: ROM alone, the infobox's 256K in 1Kx8.
+  if (cartridge.chrRamBytes != 0 || !powerOfTwoWithin(cartridge.chrRom.size(), 8192, 262144)) {
+    throw std::invalid_argument("SS88006 carries 8 to 256 KB of CHR ROM in 1 KB banks and no CHR "
+                                "RAM; the header declares " + chrDeclared(cartridge));
+  }
+  // The PRG RAM: the infobox's 8K, "optional", decoded under the protect register's enable.
+  const std::size_t prgRam = cartridge.prgRamBytes;
+  if (prgRam != 0 && prgRam != 8192) {
+    throw std::invalid_argument("SS88006 carries 8 KB of PRG RAM or none; the header declares " +
+                                std::to_string(prgRam) + " bytes");
+  }
+  // The mirroring register selects the single screens, so every arrangement the config names
+  // stands aside; only a layout the console's RAM cannot give is refused.
+  requireNoExtraNametables("SS88006", cartridge);
+  if (cartridge.submapper != 0) {
+    throw std::invalid_argument("no submapper of mapper 18 is defined; the header names " +
+                                std::to_string(cartridge.submapper));
+  }
+  return Board{Ss88006{}};
+}
+
 // Mapper 19 and what the Namco 129 and 163 boards carry (NESdev wiki, "INES Mapper 019": the
 // infobox, the lead, Banks, CHR Memory Configurations; "NES 2.0 submappers", 019).
 Board namco163For(const Cartridge& cartridge) {
@@ -602,6 +634,78 @@ Board vrc6For(const Cartridge& cartridge) {
                                 std::to_string(cartridge.submapper));
   }
   return Board{Vrc6{}};
+}
+
+// Mapper 32 and what the G-101 boards carry, Major League's wiring by submapper (NESdev wiki,
+// "INES Mapper 032": Banks, Registers, Notes; "NES 2.0 submappers", 032).
+Board g101For(const Cartridge& cartridge) {
+  // The PRG ROM: the selects' five bits; the last two banks are fixed whatever the count, so
+  // two banks are enough.
+  const std::size_t prgRom = cartridge.prgRom.size();
+  if (!powerOfTwoWithin(prgRom, 16384, 262144)) {
+    throw std::invalid_argument(
+        "G-101 carries a power of two from 16 KB to 256 KB of PRG ROM in 8 KB banks; the header "
+        "declares " + std::to_string(prgRom) + " bytes");
+  }
+  // The CHR: ROM alone, behind the eight-bit registers of CHR-ROM Bank Select.
+  if (cartridge.chrRamBytes != 0 || !powerOfTwoWithin(cartridge.chrRom.size(), 8192, 262144)) {
+    throw std::invalid_argument("G-101 carries 8 to 256 KB of CHR ROM in 1 KB banks and no CHR "
+                                "RAM; the header declares " + chrDeclared(cartridge));
+  }
+  // The PRG RAM: none on the page; the 8 KB an iNES header infers is carried in the cartridge
+  // and decoded by nothing.
+  const std::size_t prgRam = cartridge.prgRamBytes;
+  if (prgRam != 0 && prgRam != 8192) {
+    throw std::invalid_argument("G-101 carries no PRG RAM; the header declares " +
+                                std::to_string(prgRam) + " bytes");
+  }
+  requireNoExtraNametables("G-101", cartridge);
+  // The register selects the two arrangements; on Major League's board CIRAM A10 is tied high,
+  // so every arrangement the config names stands aside.
+  if (cartridge.submapper == 0 && namesSingleScreen(cartridge)) {
+    throw std::invalid_argument("G-101 has no single-screen wiring; its mirroring register "
+                                "selects the two arrangements");
+  }
+  if (cartridge.submapper > 1) {
+    throw std::invalid_argument("submapper " + std::to_string(cartridge.submapper) +
+                                " is not one of mapper 32's");
+  }
+  return Board{G101{}};
+}
+
+// Mapper 33 and what the TC0190 boards carry (NESdev wiki, "INES Mapper 033": the lead, Disch's
+// notes, the note on the 2 KB banks; "NES 2.0 submappers": no entry for mapper 33).
+Board tc0190For(const Cartridge& cartridge) {
+  // The PRG ROM: the selects' six bits; the last two banks are fixed whatever the count, so two
+  // banks are enough.
+  const std::size_t prgRom = cartridge.prgRom.size();
+  if (!powerOfTwoWithin(prgRom, 16384, 524288)) {
+    throw std::invalid_argument(
+        "TC0190 carries a power of two from 16 KB to 512 KB of PRG ROM in 8 KB banks; the header "
+        "declares " + std::to_string(prgRom) + " bytes");
+  }
+  // The CHR: ROM alone, the 2 KB registers' whole byte reaching 512 KB.
+  if (cartridge.chrRamBytes != 0 || !powerOfTwoWithin(cartridge.chrRom.size(), 8192, 524288)) {
+    throw std::invalid_argument("TC0190 carries 8 to 512 KB of CHR ROM in 2 KB and 1 KB banks and "
+                                "no CHR RAM; the header declares " + chrDeclared(cartridge));
+  }
+  // The PRG RAM: none on the page; the 8 KB an iNES header infers is carried in the cartridge
+  // and decoded by nothing.
+  const std::size_t prgRam = cartridge.prgRamBytes;
+  if (prgRam != 0 && prgRam != 8192) {
+    throw std::invalid_argument("TC0190 carries no PRG RAM; the header declares " +
+                                std::to_string(prgRam) + " bytes");
+  }
+  requireNoExtraNametables("TC0190", cartridge);
+  if (namesSingleScreen(cartridge)) {
+    throw std::invalid_argument("TC0190 has no single-screen wiring; its mirroring bit selects "
+                                "the two arrangements");
+  }
+  if (cartridge.submapper != 0) {
+    throw std::invalid_argument("no submapper of mapper 33 is defined; the header names " +
+                                std::to_string(cartridge.submapper));
+  }
+  return Board{Tc0190{}};
 }
 
 // Mapper 34 and what BNROM carries, NINA-001 refused by name (NESdev wiki, "INES Mapper
@@ -1221,6 +1325,8 @@ Board boardFor(const Cartridge& cartridge, std::span<const std::uint8_t> ramSeed
       return colorDreamsFor(cartridge);
     case 13:
       return cpromFor(cartridge);
+    case 18:
+      return ss88006For(cartridge);
     case 19:
       return namco163For(cartridge);
     case 21:
@@ -1231,6 +1337,10 @@ Board boardFor(const Cartridge& cartridge, std::span<const std::uint8_t> ramSeed
     case 24:
     case 26:
       return vrc6For(cartridge);
+    case 32:
+      return g101For(cartridge);
+    case 33:
+      return tc0190For(cartridge);
     case 34:
       return bnromFor(cartridge);
     case 66:
@@ -1271,8 +1381,9 @@ Board boardFor(const Cartridge& cartridge, std::span<const std::uint8_t> ramSeed
                                   " is not built; the boards built are 0 (NROM), 1 (MMC1), "
                                   "2 (UxROM), 3 (CNROM), 4 (MMC3), 5 (MMC5), 7 (AxROM), "
                                   "9 (MMC2), 10 (MMC4), 11 (Color Dreams), 13 (CPROM), "
-                                  "19 (Namco 163), 21 (VRC4), 22 (VRC2), 23 (VRC2, VRC4), "
-                                  "24 (VRC6), 25 (VRC2, VRC4), 26 (VRC6), 34 (BNROM), "
+                                  "18 (SS88006), 19 (Namco 163), 21 (VRC4), 22 (VRC2), "
+                                  "23 (VRC2, VRC4), 24 (VRC6), 25 (VRC2, VRC4), 26 (VRC6), "
+                                  "32 (G-101), 33 (TC0190), 34 (BNROM), "
                                   "66 (GxROM), 67 (Sunsoft-3), 68 (Sunsoft-4), 69 (FME-7), "
                                   "73 (VRC3), 75 (VRC1), 76 (NAMCOT-3446), 85 (VRC7), "
                                   "88 (Namco 108, 128 KB CHR), 95 (NAMCOT-3425), "

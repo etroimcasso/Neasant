@@ -21,8 +21,9 @@ game time, counted in the machine's master cycles, whatever the wall clock says.
 
 The six switches after `--quiet` stand in for the header where it cannot name the board.
 `--mapper` and `--submapper` name the board and its wiring or revision: StarTropics is an MMC6,
-`--submapper 1`, and a cartridge with the older MMC3 counter is `--submapper 4`. `--prg-ram` and
-`--chr-ram` give the RAM in bytes, 0 for none. `--mirroring` wires the nametables: `h`
+`--submapper 1`, Major League a G-101 wired with one screen and no mode register,
+`--submapper 1`, and a cartridge with the older MMC3 counter is `--submapper 4`. `--prg-ram`
+and `--chr-ram` give the RAM in bytes, 0 for none. `--mirroring` wires the nametables: `h`
 horizontal, `v` vertical, `a` and `b` single-screen on screen A or screen B, `4` four-screen.
 `--battery on` or `off` says whether a save is kept. Each replaces that one field of the header
 and nothing else ([the overrides](../../docs/nes-cartridge.md#the-overrides)), and a board the

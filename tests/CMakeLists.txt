@@ -376,6 +376,23 @@ neasant_add_test(nes_vrc7_test nes/vrc7_test.cpp)
 # authored-image helpers are the machine tests'.
 neasant_add_test(nes_namco_test nes/namco_test.cpp)
 
+# Irem's G-101, Jaleco's SS88006 and Taito's TC0190 on the pins and on the machine: boardFor's
+# acceptance of every shape and its refusals by message, each board's power-on state; the
+# G-101's two PRG selects with the mode bit swapping the first against the second-last bank,
+# its eight CHR registers by address bits 2-0, its mirroring bit on the CIRAM lines, and Major
+# League's board with CIRAM A10 tied high and the mode register disconnected; the SS88006's
+# three PRG selects and eight CHR selects written in two nibbles from the byte's low four bits,
+# the PRG RAM under its enable and write-protect bits, the four arrangements, the reload value
+# in four nibbles, the reload register loading it whole and acknowledging, the counter counting
+# down every cycle in 16, 12, 8 or 4 bits with the bits above standing and the interrupt at the
+# pass from zero, the sound register latched and driving nothing; the TC0190's two PRG selects
+# with the mirroring bit, its two 2 KB CHR registers keeping their whole byte over 512 KB and
+# its four 1 KB ones over the first 256 KB, writes above $BFFF landing nowhere; each board as
+# a value; on the machine the SS88006's interrupt reaching the CPU counted to the cycle, a
+# snapshot of each board carrying it with another board's refused, two machines agreeing. The
+# authored-image helpers are the machine tests'.
+neasant_add_test(nes_irem_jaleco_taito_test nes/irem_jaleco_taito_test.cpp)
+
 # The machine around the core: construction from a config value and its refusals, one
 # CPU cycle a step with the reset sequence over the first seven, the master-cycle budget
 # and its overshoot, the bus decode over work RAM, the cartridge, open bus, the PPU's

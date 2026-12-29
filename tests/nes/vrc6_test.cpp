@@ -367,7 +367,8 @@ TEST(Vrc6Board, BoardForRefusals) {
             "no submapper of mapper 26 is defined; the header names 2");
   const std::string unbuilt = refusal(inesHeader({.mapper = 255}));
   EXPECT_TRUE(unbuilt.starts_with("mapper 255" + std::string(kNotBuilt))) << unbuilt;
-  EXPECT_NE(unbuilt.find("23 (VRC2, VRC4), 24 (VRC6), 25 (VRC2, VRC4), 26 (VRC6), 34 (BNROM)"),
+  EXPECT_NE(unbuilt.find("23 (VRC2, VRC4), 24 (VRC6), 25 (VRC2, VRC4), 26 (VRC6), 32 (G-101), "
+                         "33 (TC0190), 34 (BNROM)"),
             std::string::npos)
       << unbuilt;
 }
