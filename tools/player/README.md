@@ -26,7 +26,15 @@ The six switches after `--quiet` stand in for the header where it cannot name th
 horizontal, `v` vertical, `a` and `b` single-screen on screen A or screen B, `4` four-screen.
 `--battery on` or `off` says whether a save is kept. Each replaces that one field of the header
 and nothing else ([the overrides](../../docs/nes-cartridge.md#the-overrides)), and a board the
-machine cannot build from the result is refused as the header's own would be.
+machine cannot build from the result is refused as the header's own would be. On a Namco 163
+cartridge `--prg-ram` names the RAM beside the chip's own 128 bytes, which the cartridge carries
+whatever the value, so `--prg-ram 0` leaves the chip's bytes as the save. Twelve Namco 175 and
+340 cartridges carry a header naming mapper 19 (Chibi Maruko-chan, Famista '91 to '94, Family
+Circuit '91, Heisei Tensai Bakabon, Dream Master, Splatterhouse: Wanpaku Graffiti, Top Striker,
+Wagan Land 2 and 3); each runs as its board under `--mapper 210`, with `--submapper 1` naming
+the 175 and `--submapper 2` the 340 where the header's battery bit would tell otherwise, and
+Family Circuit '91 takes `--prg-ram 2048` beside them, the 2 KB its board repeats through the
+window.
 
 `--console famicom` runs the cartridge in a Famicom, whose cartridge connector carries the
 board's own sound back into the console's output; the default, `nes`, is an NES, whose
@@ -34,8 +42,9 @@ connector carries none, so a board with sound hardware of its own is heard under
 silent under `nes`, as it is on the two consoles. The Famicom follows its sound with one
 high-pass filter at 37 Hz where the NES has a high-pass at 90 Hz and a low-pass at 14 kHz
 ([the APU page](../../docs/apu.md#the-output-stage)); the picture and everything else are the
-same machine. Every board built answers no sound of its own, so under either console the sound
-is the 2A03's through that console's filters.
+same machine. The MMC5, the VRC6, the VRC7, the 5B and the Namco 163 answer sound of their own;
+every other board built answers none, so under either console its sound is the 2A03's through
+that console's filters.
 
 ## Contents
 

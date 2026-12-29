@@ -77,6 +77,7 @@ add_library(neasant STATIC
   src/mappers/mmc4.cpp
   src/mappers/color_dreams.cpp
   src/mappers/cprom.cpp
+  src/mappers/namco163.cpp
   src/mappers/vrc24.cpp
   src/mappers/vrc6.cpp
   src/mappers/bnrom.cpp
@@ -88,6 +89,8 @@ add_library(neasant STATIC
   src/mappers/vrc1.cpp
   src/mappers/vrc7.cpp
   src/mappers/nes_event.cpp
+  src/mappers/namco108.cpp
+  src/mappers/namco175.cpp
   src/ppu/ppu.cpp
   src/apu/apu.cpp
   src/nes/nes.cpp

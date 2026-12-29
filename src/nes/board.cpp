@@ -466,6 +466,42 @@ Board cpromFor(const Cartridge& cartridge) {
   return Board{Cprom{}};
 }
 
+// Mapper 19 and what the Namco 129 and 163 boards carry (NESdev wiki, "INES Mapper 019": the
+// infobox, the lead, Banks, CHR Memory Configurations; "NES 2.0 submappers", 019).
+Board namco163For(const Cartridge& cartridge) {
+  // The PRG ROM: the six bits of a select; the last bank is fixed whatever the count, so two
+  // banks are enough.
+  const std::size_t prgRom = cartridge.prgRom.size();
+  if (!powerOfTwoWithin(prgRom, 16384, 524288)) {
+    throw std::invalid_argument(
+        "Namco 163 carries a power of two from 16 KB to 512 KB of PRG ROM in 8 KB banks; the "
+        "header declares " + std::to_string(prgRom) + " bytes");
+  }
+  // The CHR: the infobox's 256K, "Only CHR-ROM" or "Only CHR-RAM".
+  const std::size_t chrRom = cartridge.chrRom.size();
+  const std::size_t chrRam = cartridge.chrRamBytes;
+  if ((chrRom != 0 && chrRam != 0) || !powerOfTwoWithin(chrRom + chrRam, 8192, 262144)) {
+    throw std::invalid_argument("Namco 163 carries 8 to 256 KB of CHR, ROM or RAM and not both, "
+                                "in 1 KB banks; the header declares " + chrDeclared(cartridge));
+  }
+  // The PRG RAM: the chip's 128 bytes, which makeCartridge carries on mapper 19, beside none or
+  // the infobox's 8K.
+  const std::size_t prgRam = cartridge.prgRamBytes;
+  if (prgRam != 128 && prgRam != 8320) {
+    throw std::invalid_argument("Namco 163 carries 128 bytes of RAM inside the chip and 8 KB of "
+                                "PRG RAM or none beside it, 128 or 8320 bytes in all; the "
+                                "cartridge carries " + std::to_string(prgRam) + " bytes");
+  }
+  // The twelve select registers drive every nametable, so horizontal, vertical and both single
+  // screens stand aside.
+  requireNoExtraNametables("Namco 163", cartridge);
+  if (cartridge.submapper > 5) {
+    throw std::invalid_argument("submapper " + std::to_string(cartridge.submapper) +
+                                " is not one of mapper 19's");
+  }
+  return Board{Namco163{}};
+}
+
 // Mappers 21, 22, 23 and 25 and what the VRC2 and VRC4 boards carry, the chip and the wiring by
 // submapper (NESdev wiki, "VRC2 and VRC4": the infobox, Variations, VRC2 vs VRC4, iNES mappers,
 // Banks; "NES 2.0 submappers", 021 / 023 / 025).
@@ -944,6 +980,132 @@ Board tqromFor(const Cartridge& cartridge) {
   return Board{Mmc3{}};
 }
 
+// Mapper 206 and what the Namco 108's boards carry, the unbanked boards by submapper; the three
+// boards that rewire the chip's CHR lines by mapper number (NESdev wiki, "INES Mapper 206": the
+// infobox, the lead, Bank data, Submappers, Variants; "INES Mapper 076"; "INES Mapper 088";
+// "INES Mapper 095"; "NES 2.0 submappers", 206).
+Board namco108For(const Cartridge& cartridge, std::span<const std::uint8_t> ramSeed) {
+  const unsigned mapper = cartridge.mapper;
+  // The PRG ROM: the four bits of a register; the two fixed windows are the ROM's last two banks
+  // whatever their count, so two banks are enough.
+  const std::size_t prgRom = cartridge.prgRom.size();
+  if (!powerOfTwoWithin(prgRom, 16384, 131072)) {
+    throw std::invalid_argument(
+        "Namco 108 carries a power of two from 16 KB to 128 KB of PRG ROM in 8 KB banks; the "
+        "header declares " + std::to_string(prgRom) + " bytes");
+  }
+  // The CHR: ROM alone, the 108's 64K, or 128K where a board rewires the lines.
+  const bool chrRomOnly = cartridge.chrRamBytes == 0;
+  const std::size_t chrRom = cartridge.chrRom.size();
+  if (mapper == 76 && (!chrRomOnly || !powerOfTwoWithin(chrRom, 8192, 131072))) {
+    throw std::invalid_argument("NAMCOT-3446 (mapper 76) carries 8 to 128 KB of CHR ROM in 2 KB "
+                                "banks and no CHR RAM; the header declares " +
+                                chrDeclared(cartridge));
+  }
+  if (mapper == 88 && (!chrRomOnly || !powerOfTwoWithin(chrRom, 8192, 131072))) {
+    throw std::invalid_argument("mapper 88's board carries 8 to 128 KB of CHR ROM, PPU A12 as the "
+                                "ROM's A16, and no CHR RAM; the header declares " +
+                                chrDeclared(cartridge));
+  }
+  if (mapper == 95 && (!chrRomOnly || !powerOfTwoWithin(chrRom, 8192, 65536))) {
+    throw std::invalid_argument("NAMCOT-3425 (mapper 95) carries 8 to 64 KB of CHR ROM in 2 KB and "
+                                "1 KB banks and no CHR RAM; the header declares " +
+                                chrDeclared(cartridge));
+  }
+  if (mapper == 206 && (!chrRomOnly || !powerOfTwoWithin(chrRom, 8192, 65536))) {
+    throw std::invalid_argument("Namco 108 carries 8 to 64 KB of CHR ROM in 2 KB and 1 KB banks "
+                                "and no CHR RAM; the header declares " + chrDeclared(cartridge));
+  }
+  // The PRG RAM: the infobox's none; the 8 KB an iNES header infers is carried in the cartridge
+  // and decoded by nothing.
+  const std::size_t prgRam = cartridge.prgRamBytes;
+  if (prgRam != 0 && prgRam != 8192) {
+    throw std::invalid_argument("Namco 108 carries no PRG RAM; the header declares " +
+                                std::to_string(prgRam) + " bytes");
+  }
+  // The nametables: a solder pad or four screens of the board's own; on NAMCOT-3425 the CHR
+  // bank registers.
+  if (mapper == 95) {
+    if (namesFourScreen(cartridge)) {
+      throw std::invalid_argument(
+          "NAMCOT-3425 has no four-screen RAM; its CHR bank registers select the nametables");
+    }
+    if (namesSingleScreen(cartridge)) {
+      throw std::invalid_argument("NAMCOT-3425's nametables follow its CHR bank registers, not a "
+                                  "single-screen value in the config");
+    }
+  } else if (namesSingleScreen(cartridge)) {
+    throw std::invalid_argument("Namco 108 has no single-screen wiring; a solder pad fixes "
+                                "horizontal or vertical, or the board carries four screens of "
+                                "its own RAM");
+  }
+  const unsigned submapper = cartridge.submapper;
+  if (mapper != 206 && submapper != 0) {
+    throw std::invalid_argument("no submapper of mapper " + std::to_string(mapper) +
+                                " is defined; the header names " + std::to_string(submapper));
+  }
+  if (mapper == 206 && submapper == 1 && prgRom != 32768) {
+    throw std::invalid_argument("submapper 1 of mapper 206 is a board with 32 KB of PRG ROM "
+                                "unbanked (3407, 3417, 3451); the header declares " +
+                                std::to_string(prgRom) + " bytes");
+  }
+  if (mapper == 206 && submapper > 1) {
+    throw std::invalid_argument("submapper " + std::to_string(submapper) +
+                                " is not one of mapper 206's");
+  }
+  Namco108 board;
+  fillFromSeed(board.fourScreenRam, ramSeed);
+  return Board{board};
+}
+
+// Whether a mapper-210 board is the Namco 175 (NESdev wiki, "NES 2.0 submappers", 210: 0, 1 and
+// 2), the rule namco175.cpp reads at every call.
+bool isNamco175(const Cartridge& cartridge) noexcept {
+  if (cartridge.submapper == 1) return true;
+  if (cartridge.submapper == 2) return false;
+  return cartridge.battery ||
+         (cartridge.header.format == HeaderFormat::Nes2 && cartridge.prgRamBytes != 0);
+}
+
+// Mapper 210 and what the Namco 175 and 340 boards carry, the chip by submapper or by the
+// header's tell (NESdev wiki, "INES Mapper 210": the infoboxes, the comparison table, Banks,
+// Notes; "NES 2.0 submappers", 210).
+Board namco175For(const Cartridge& cartridge) {
+  // The PRG ROM: the infobox's 512K, the six bits of a select; the last bank is fixed whatever
+  // the count, so two banks are enough.
+  const std::size_t prgRom = cartridge.prgRom.size();
+  if (!powerOfTwoWithin(prgRom, 16384, 524288)) {
+    throw std::invalid_argument(
+        "Namco 175 and 340 carry a power of two from 16 KB to 512 KB of PRG ROM in 8 KB banks; "
+        "the header declares " + std::to_string(prgRom) + " bytes");
+  }
+  // The CHR: the infobox's 256K, "Selects 1KB page of CHR-ROM".
+  if (cartridge.chrRamBytes != 0 || !powerOfTwoWithin(cartridge.chrRom.size(), 8192, 262144)) {
+    throw std::invalid_argument("Namco 175 and 340 carry 8 to 256 KB of CHR ROM in 1 KB banks and "
+                                "no CHR RAM; the header declares " + chrDeclared(cartridge));
+  }
+  // The PRG RAM: the 175's 8K, or the 2 KiB the game list gives Family Circuit '91; the 340's
+  // none, the 8 KB an iNES header infers carried and decoded by nothing.
+  const std::size_t prgRam = cartridge.prgRamBytes;
+  if (prgRam != 0 && prgRam != 2048 && prgRam != 8192) {
+    throw std::invalid_argument("Namco 175 carries 2 KB or 8 KB of PRG RAM or none, and Namco 340 "
+                                "none; the cartridge carries " + std::to_string(prgRam) +
+                                " bytes");
+  }
+  if (cartridge.submapper > 2) {
+    throw std::invalid_argument("submapper " + std::to_string(cartridge.submapper) +
+                                " is not one of mapper 210's");
+  }
+  // The 175's arrangement is a solder pad's; the 340's register selects every arrangement, so
+  // horizontal, vertical and both single screens stand aside.
+  if (isNamco175(cartridge)) {
+    requireFixedMirroring("Namco 175", cartridge);
+  } else {
+    requireNoExtraNametables("Namco 340", cartridge);
+  }
+  return Board{Namco175{}};
+}
+
 // Mapper 1 and what MMC1's boards can carry, each refusal the first that applies (NESdev
 // wiki, "MMC1": the infobox, the board table, SxROM connection variants, Summary and
 // SZROM; "NES 2.0 submappers", 001).
@@ -1059,6 +1221,8 @@ Board boardFor(const Cartridge& cartridge, std::span<const std::uint8_t> ramSeed
       return colorDreamsFor(cartridge);
     case 13:
       return cpromFor(cartridge);
+    case 19:
+      return namco163For(cartridge);
     case 21:
     case 22:
     case 23:
@@ -1081,8 +1245,13 @@ Board boardFor(const Cartridge& cartridge, std::span<const std::uint8_t> ramSeed
       return vrc3For(cartridge);
     case 75:
       return vrc1For(cartridge, ramSeed);
+    case 76:
+      return namco108For(cartridge, ramSeed);
     case 85:
       return vrc7For(cartridge);
+    case 88:
+    case 95:
+      return namco108For(cartridge, ramSeed);
     case 105:
       return nesEventFor(cartridge);
     case 118:
@@ -1093,16 +1262,22 @@ Board boardFor(const Cartridge& cartridge, std::span<const std::uint8_t> ramSeed
       throw std::invalid_argument(
           "mapper 185 is CNROM with chip-select copy protection on 8 KB of CHR ROM, "
           "which is not built");
+    case 206:
+      return namco108For(cartridge, ramSeed);
+    case 210:
+      return namco175For(cartridge);
     default:
       throw std::invalid_argument("mapper " + std::to_string(cartridge.mapper) +
                                   " is not built; the boards built are 0 (NROM), 1 (MMC1), "
                                   "2 (UxROM), 3 (CNROM), 4 (MMC3), 5 (MMC5), 7 (AxROM), "
                                   "9 (MMC2), 10 (MMC4), 11 (Color Dreams), 13 (CPROM), "
-                                  "21 (VRC4), 22 (VRC2), 23 (VRC2, VRC4), 24 (VRC6), "
-                                  "25 (VRC2, VRC4), 26 (VRC6), 34 (BNROM), 66 (GxROM), "
-                                  "67 (Sunsoft-3), 68 (Sunsoft-4), 69 (FME-7), 73 (VRC3), "
-                                  "75 (VRC1), 85 (VRC7), 105 (NES-EVENT), "
-                                  "118 (TxSROM), 119 (TQROM)");
+                                  "19 (Namco 163), 21 (VRC4), 22 (VRC2), 23 (VRC2, VRC4), "
+                                  "24 (VRC6), 25 (VRC2, VRC4), 26 (VRC6), 34 (BNROM), "
+                                  "66 (GxROM), 67 (Sunsoft-3), 68 (Sunsoft-4), 69 (FME-7), "
+                                  "73 (VRC3), 75 (VRC1), 76 (NAMCOT-3446), 85 (VRC7), "
+                                  "88 (Namco 108, 128 KB CHR), 95 (NAMCOT-3425), "
+                                  "105 (NES-EVENT), 118 (TxSROM), 119 (TQROM), "
+                                  "206 (Namco 108), 210 (Namco 175, Namco 340)");
   }
 }
 

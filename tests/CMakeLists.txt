@@ -349,6 +349,33 @@ neasant_add_test(nes_vrc6_test nes/vrc6_test.cpp)
 # authored-image helpers are the machine tests'.
 neasant_add_test(nes_vrc7_test nes/vrc7_test.cpp)
 
+# The Namco 163 and the Namco 108 on the pins and on the machine: boardFor's acceptance of
+# every shape and its refusals by message with the chip's 128 bytes carried after the PRG
+# RAM, the power-on state, the three PRG selects under the fixed last bank, the twelve select
+# registers over CHR ROM, CHR RAM and the console's nametable RAM by value and by $E800's two
+# bits, the arrangement the nametable registers spell, the 15-bit counter counting up to $7FFF
+# and stopping with the acknowledge on writes alone, the chip RAM through the address and
+# data ports with the increment stopping at $7F, the write protect by window, the board as a
+# value; the chip's eight channels out of its RAM, one updated every fifteenth presentation in
+# series from the eighth down by the enabled count, the waveform in 4-bit samples from the
+# wave address with 8 the centre, the 18-bit frequency added to the 24-bit phase modulo the
+# length and written back, the halt stopping the unit and silencing the level, the level by
+# the submapper's band; the 108's two ports and eight registers with their bits and no mode
+# bits, its 2 KB and 1 KB CHR banks, its solder-pad arrangement and four screens, submapper 1
+# unbanked, the board as a value; the 108's three rewired boards: NAMCOT-3446's 2 KB banks
+# from the four 1 KB registers, mapper 88's PPU A12 as CHR A16 over 128 KB and as the 108's
+# own over 64, NAMCOT-3425's CIRAM A10 from each 2 KB register's bit 5 with horizontal or a
+# single screen; the Namco 175 and 340 on the pins: boardFor's acceptance of every shape and
+# its refusals by message, the chip told by the submapper or the header's battery bit and PRG
+# RAM, the eight CHR selects, the three PRG selects under the fixed last bank, the 340's
+# arrangement bits and the 175's solder pad, the 175's RAM enable over 8 KB or 2 KB repeated,
+# the board as a value; on the machine the 163's interrupt reaching the CPU, the chip RAM as
+# the save's tail, a snapshot of each board carrying it with another board's refused, the
+# 175's RAM as the save and the 340 taking none, a square's level entering a Famicom's output
+# and not an NES's, two Famicoms agreeing, the phase bytes moving the save every frame. The
+# authored-image helpers are the machine tests'.
+neasant_add_test(nes_namco_test nes/namco_test.cpp)
+
 # The machine around the core: construction from a config value and its refusals, one
 # CPU cycle a step with the reset sequence over the first seven, the master-cycle budget
 # and its overshoot, the bus decode over work RAM, the cartridge, open bus, the PPU's

@@ -177,6 +177,10 @@ Cartridge makeCartridge(std::span<const std::uint8_t> image, const CartridgeOver
   if (header.format == HeaderFormat::Ines && cartridge.mapper == 5 && !overrides.prgRamBytes) {
     cartridge.prgRamBytes = header.battery ? 8192 : 0;
   }
+  // NESdev wiki, "INES Mapper 019", the lead and Notes: the chip's 128 bytes of RAM, which NES
+  // 2.0's RAM fields do not include and an iNES header cannot name, are carried after the PRG RAM
+  // the header or an override names, the save's tail on a cartridge with a battery (namco163.h).
+  if (cartridge.mapper == 19) cartridge.prgRamBytes += 128;
   cartridge.battery = overrides.battery.value_or(header.battery);
   // NESdev wiki, "NES-EVENT", Disch Notes: the switches are the cartridge's, named by no
   // header.

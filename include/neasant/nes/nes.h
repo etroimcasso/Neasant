@@ -112,7 +112,9 @@ struct NesConfig {
   std::optional<std::uint16_t> mapper{};
   std::optional<std::uint8_t> submapper{};
   std::optional<Mirroring> mirroring{};
-  std::optional<std::size_t> prgRamBytes{};  // 0 for none
+  // 0 for none; on mapper 19 the RAM beside the chip's 128 bytes, which the cartridge carries
+  // whatever the value
+  std::optional<std::size_t> prgRamBytes{};
   std::optional<std::size_t> chrRamBytes{};  // 0 for none
   std::optional<bool> battery{};
   // The DIP switches of a board that has them (NES-EVENT: four, bit 0 switch A to bit 3
