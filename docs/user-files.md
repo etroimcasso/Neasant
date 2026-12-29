@@ -58,10 +58,13 @@ the image's own file name with `.sav` for its extension, so `game.nes` keeps `sa
 wherever you opened the image from. That is the file FCEUX, Mesen and Nestopia read and write
 for a cartridge's save, so a save made here opens there and one made there opens here.
 
-The file is read into the cartridge before its first instruction and written while you play,
-each time the machine reports the save changed, which it does at the end of a frame that
-changed it and not at all in a frame that did not. Closing the window writes whatever the last
-moments left. The run says at the start which it found:
+The file is read into the cartridge before its first instruction and written while you play.
+The machine reports the save changed at the end of a frame that changed it and not at all in a
+frame that did not; the player holds the latest report and writes it once a second, so a
+cartridge whose save moves every frame, as the Namco 163's sound moves the chip RAM its battery
+keeps, is written once a second and not sixty times. The reset chord writes what is held before
+the program starts again, and closing the window writes whatever the last moments left. The run
+says at the start which it found:
 
 ```
 save: saves/game.sav
@@ -114,7 +117,8 @@ no device and read no environment: the application hands the store its root.
 | `read(name)`, `exists(name)`, `remove(name)` | the file's bytes, or nothing where there is none; whether it is there; removes it |
 | `UserFiles::saveNameFor(image)` | the save's name for an image: `saves/game.sav` for `game.nes`, from the file name alone |
 | `chooseConfigPath(flag, files)` | the mapping to read, in the order [above](#your-controller-mapping): `flag`, else the store's `default.nespad`, else empty for the built-in one |
-| `CartridgeSave(files, name)` | the machine's save observer ([the save observer](nes-machine.md#the-save-observer)): `loadInto` puts a kept save of the right size into the save's bytes before the machine runs and answers `NoFile`, `Loaded` or `WrongSize`; `changed` writes a reported save when it differs from what was last written or loaded, and keeps a disk's refusal in `error()` rather than throwing out of the running machine |
+| `CartridgeSave(files, name)` | the machine's save observer ([the save observer](nes-machine.md#the-save-observer)): `loadInto` puts a kept save of the right size into the save's bytes before the machine runs and answers `NoFile`, `Loaded` or `WrongSize`; `changed` holds a reported save, each report replacing the one before, and touches no disk; `flush` writes what is held when it differs from what was last written or loaded, and keeps a disk's refusal in `error()` rather than throwing |
+| `kSaveFlushIntervalNs` | how often the player calls `flush` while a run goes on: 1 000 000 000 ns of wall time, once a second |
 
 ## See also
 

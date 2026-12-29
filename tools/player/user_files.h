@@ -94,10 +94,15 @@ class UserFiles {
 // read, or empty for the built-in text.
 [[nodiscard]] std::string chooseConfigPath(const std::string& flag, const UserFiles* files);
 
+// How often a run hands a changed save to the disk, in nanoseconds of wall time: once a
+// second. A cartridge whose save moves every frame, as the Namco 163's sound does in the
+// chip RAM its battery keeps, is written once a second rather than sixty times.
+inline constexpr std::uint64_t kSaveFlushIntervalNs = 1'000'000'000u;
+
 // A cartridge's save kept in the store as the file other emulators read: the machine's
-// save observer. The machine says the save changed and hands over the bytes; this
-// writes them where they belong, and that is the whole of what either side knows about
-// the other.
+// save observer. The machine says the save changed and hands over the bytes; this holds
+// the latest of them and writes them where they belong when the run flushes it, and that
+// is the whole of what either side knows about the other.
 class CartridgeSave final : public SaveObserver {
  public:
   // What loading found, which the run says once at start.
@@ -118,13 +123,18 @@ class CartridgeSave final : public SaveObserver {
   // report of those bytes writes nothing back.
   Load loadInto(std::vector<std::uint8_t>& save, std::size_t& found, std::size_t& kept);
 
-  // The machine's report (SaveObserver, nes.h). Writes the bytes when they differ from
-  // what was last written or loaded, and nothing when they do not; an empty report
-  // writes nothing. A disk that refuses is kept here rather than thrown: the report
-  // arrives from inside a running machine, and a person mid-game is told once that
-  // their save is not reaching the disk rather than dropped out of the run. error()
-  // carries the first refusal.
+  // The machine's report (SaveObserver, nes.h). Holds the bytes for the next flush,
+  // each report replacing the one before; touches no disk. An empty report holds
+  // nothing.
   void changed(std::span<const std::uint8_t> save) override;
+
+  // Writes the held bytes when they differ from what was last written or loaded, and
+  // nothing when they do not or when nothing is held. The run calls it every
+  // kSaveFlushIntervalNs, before a reset and at its close. A disk that refuses is kept
+  // here rather than thrown: the call is made between two runs of the machine, and a
+  // person mid-game is told once that their save is not reaching the disk rather than
+  // dropped out of the run. error() carries the first refusal.
+  void flush();
 
   // Whether anything has been written to the file this run.
   [[nodiscard]] bool wrote() const noexcept { return wrote_; }
@@ -137,6 +147,7 @@ class CartridgeSave final : public SaveObserver {
  private:
   UserFiles files_;
   std::string name_;
+  std::vector<std::uint8_t> held_;  // the latest report, waiting for the next flush
   std::vector<std::uint8_t> last_;  // what the file holds, as far as this run knows
   std::string error_;               // the first refusal the disk gave
   bool wrote_ = false;

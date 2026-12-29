@@ -23,9 +23,9 @@
 // and read back, the save named for the image's file name alone, the mapping taken in its
 // order. PlayerSave: the cartridge's save through the machine on an authored battery
 // cartridge, a kept file loaded before the first instruction and not written back, a file
-// of another size left alone, the file written at the end of the frame that changed it,
-// the same bytes not written again, a disk that refuses kept and not thrown, the close's
-// last write. PlayerSound: the most frames a step yields and the queue's bound, against
+// of another size left alone, a frame's report held and written at the flush after it,
+// the latest of several reports written once, the same bytes not written again, a disk
+// that refuses kept and not thrown, the close's last write. PlayerSound: the most frames a step yields and the queue's bound, against
 // the machine's own drains. Every figure is derived from the NTSC clock, 236 250 000 / 11
 // Hz over 357 368 master cycles a frame (clock.h), and the machine's own comments (nes.h).
 
@@ -263,9 +263,10 @@ TEST_F(PlayerSave, AKeptSaveGoesIntoTheMachineBeforeItsFirstInstruction) {
 
   m.setSaveObserver(&save);
   m.run(kFrame);
+  save.flush();
   EXPECT_EQ(m.state().prgRam[7], 0x42);
-  // Whatever the frame's end reports, the bytes are the ones the file holds, so nothing
-  // is written.
+  // Whatever the frame's end reports, the bytes are the ones the file holds, so the flush
+  // writes nothing.
   EXPECT_FALSE(save.wrote());
   EXPECT_EQ(fs::last_write_time(files.pathFor(name)), writtenAt);
   EXPECT_EQ(files.read(name), kept);
@@ -288,7 +289,7 @@ TEST_F(PlayerSave, AFileOfAnotherSizeIsLeftAloneAndTheMachineBootsOnItsSeed) {
   EXPECT_EQ(files.read(name), bytesOf(100, 0x33)) << "a person's file is not overwritten on a guess";
 }
 
-TEST_F(PlayerSave, TheFileIsWrittenAtTheEndOfTheFrameThatChangedIt) {
+TEST_F(PlayerSave, AFramesReportIsHeldAndWrittenAtTheFlushAfterIt) {
   const UserFiles files = store();
   const std::string name = UserFiles::saveNameFor("game.nes");
   Nes m(NesConfig{.rom = imageWith(storesOnce(0x5A))});
@@ -299,8 +300,12 @@ TEST_F(PlayerSave, TheFileIsWrittenAtTheEndOfTheFrameThatChangedIt) {
   ASSERT_EQ(save.loadInto(state.prgRam, found, kept), CartridgeSave::Load::NoFile);
   m.setSaveObserver(&save);
   // The first frame ends inside this run, at the cycle closing at master 357 372 under
-  // alignment 0, and the store into $6000 was made long before it.
+  // alignment 0, and the store into $6000 was made long before it. The report is held:
+  // no file until the flush.
   m.run(kFrame);
+  EXPECT_FALSE(files.exists(name));
+  EXPECT_FALSE(save.wrote());
+  save.flush();
   ASSERT_TRUE(files.exists(name));
   const std::optional<std::vector<std::uint8_t>> written = files.read(name);
   ASSERT_TRUE(written.has_value());
@@ -309,11 +314,35 @@ TEST_F(PlayerSave, TheFileIsWrittenAtTheEndOfTheFrameThatChangedIt) {
   EXPECT_EQ(*written, m.state().prgRam);
   EXPECT_TRUE(save.wrote());
 
-  // A frame that changes nothing writes nothing.
+  // A frame that changes nothing writes nothing at the next flush.
   const fs::file_time_type writtenAt = fs::last_write_time(files.pathFor(name));
   m.run(kFrame);
+  save.flush();
   EXPECT_EQ(files.read(name), written);
   EXPECT_EQ(fs::last_write_time(files.pathFor(name)), writtenAt);
+}
+
+TEST_F(PlayerSave, OfSeveralReportsTheLatestIsWrittenOnce) {
+  const UserFiles files = store();
+  const std::string name = UserFiles::saveNameFor("game.nes");
+  CartridgeSave save(files, name);
+  // Nothing reported: a flush writes nothing.
+  save.flush();
+  EXPECT_FALSE(files.exists(name));
+  // Three reports, as three frames of a save that moves every frame make, touch no disk.
+  save.changed(bytesOf(kSaveBytes, 0x01));
+  save.changed(bytesOf(kSaveBytes, 0x02));
+  save.changed(bytesOf(kSaveBytes, 0x03));
+  EXPECT_FALSE(files.exists(name));
+  EXPECT_FALSE(save.wrote());
+  // The flush writes the last of them.
+  save.flush();
+  EXPECT_EQ(files.read(name), bytesOf(kSaveBytes, 0x03));
+  EXPECT_TRUE(save.wrote());
+  // With the file gone, a second flush with nothing new reported brings nothing back.
+  ASSERT_TRUE(files.remove(name));
+  save.flush();
+  EXPECT_FALSE(files.exists(name));
 }
 
 TEST_F(PlayerSave, AReportWithTheBytesTheFileHoldsWritesNothing) {
@@ -322,15 +351,18 @@ TEST_F(PlayerSave, AReportWithTheBytesTheFileHoldsWritesNothing) {
   CartridgeSave save(files, name);
   const std::vector<std::uint8_t> first = bytesOf(kSaveBytes, 0x77);
   save.changed(first);
+  save.flush();
   ASSERT_TRUE(files.exists(name));
   // With the file gone, the same bytes again are what the save last wrote, so nothing
   // brings the file back.
   ASSERT_TRUE(files.remove(name));
   save.changed(first);
+  save.flush();
   EXPECT_FALSE(files.exists(name));
   std::vector<std::uint8_t> moved = first;
   moved[3] = 0x01;
   save.changed(moved);
+  save.flush();
   EXPECT_EQ(files.read(name), moved);
 }
 
@@ -341,13 +373,15 @@ TEST_F(PlayerSave, ADiskThatRefusesIsKeptNotThrown) {
   // renamed over it.
   fs::create_directories(files.pathFor("saves/game.sav/held"));
   CartridgeSave save(files, name);
-  EXPECT_NO_THROW(save.changed(bytesOf(kSaveBytes, 0x77)));
+  save.changed(bytesOf(kSaveBytes, 0x77));
+  EXPECT_NO_THROW(save.flush());
   EXPECT_FALSE(save.wrote());
   EXPECT_EQ(save.error().rfind("cannot put ", 0), 0u) << save.error();
   EXPECT_FALSE(fs::exists(dir_ / "saves" / "game.sav.writing")) << "the sibling is removed";
   // The first refusal is the one kept.
   const std::string first = save.error();
   save.changed(bytesOf(kSaveBytes, 0x78));
+  save.flush();
   EXPECT_EQ(save.error(), first);
 }
 
@@ -356,13 +390,16 @@ TEST_F(PlayerSave, AnEmptyReportKeepsNoFile) {
   const std::string name = UserFiles::saveNameFor("game.nes");
   CartridgeSave save(files, name);
   save.changed({});
+  save.flush();
   EXPECT_FALSE(files.exists(name));
   EXPECT_FALSE(save.wrote());
-  // And after a save has been written, when an empty report differs from what the file
-  // was last given: it still keeps no file.
+  // And after a save has been written, an empty report holds nothing: the flush after it
+  // keeps no file.
   save.changed(bytesOf(kSaveBytes, 0x77));
+  save.flush();
   ASSERT_TRUE(files.remove(name));
   save.changed({});
+  save.flush();
   EXPECT_FALSE(files.exists(name));
 }
 
@@ -376,10 +413,11 @@ TEST_F(PlayerSave, TheCloseWritesWhatTheLastFramesLeft) {
   // nothing though the count has moved.
   m.run(kFrame / 2u);
   EXPECT_FALSE(files.exists(name));
-  // What the run's close does: the observer cleared, then its own call with the save as
-  // it stands.
+  // What the run's close does: the observer cleared, then its own report of the save as
+  // it stands and a flush.
   m.setSaveObserver(nullptr);
   save.changed(m.state().prgRam);
+  save.flush();
   EXPECT_EQ(files.read(name), m.state().prgRam);
   EXPECT_NE(m.state().prgRam[0], 0);
   EXPECT_TRUE(save.wrote());

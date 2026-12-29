@@ -156,9 +156,10 @@ that will not open is said once, `no sound: <reason>`, and the run goes on silen
 
 A cartridge whose header declares a battery keeps what it writes, in `saves/<cartridge>.sav`
 where your files go: the image's own file name with `.sav` for its extension, wherever the
-image was opened from. It is read into the machine before the cartridge's first instruction and
-written each time the machine reports the save changed, which it does at the end of a frame
-that changed it; closing the window writes whatever the last moments left. A file whose size is
+image was opened from. It is read into the machine before the cartridge's first instruction.
+The machine reports the save changed at the end of a frame that changed it, and the player
+holds the latest report and writes it once a second; the reset chord writes what is held before
+the program starts again, and closing the window writes whatever the last moments left. A file whose size is
 not the size the cartridge declares is left exactly as it is, and that run keeps nothing. A
 disk that refuses a write is said once and the game goes on. The whole of it is
 [user-files.md](../../docs/user-files.md#a-cartridges-save).

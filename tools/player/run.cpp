@@ -349,6 +349,7 @@ std::optional<Refusal> Run::open() {
   lastFrame_ = now;
   firstFrameEnd_ = now;
   titleAt_ = now;
+  flushedAt_ = now;
   machine_->setFrameObserver(this);
   // The pads plugged in when SDL started arrive as the events it queued then
   // (SDL_events.h, SDL_GamepadDeviceEvent), so both ports are set before the first
@@ -365,10 +366,21 @@ bool Run::step() {
   // runs on through a reset, so --seconds counts straight across it.
   if (resetAsked_) {
     resetAsked_ = false;
+    // What the cartridge has written reaches the disk before the program starts again.
+    if (save_) save_->flush();
     machine_->reset();
   }
   machine_->run(chunk_);
   drainSound();
+  // The save the machine reported is held and goes to the disk once a second of wall
+  // time, so a cartridge whose save moves every frame is written once a second.
+  if (save_) {
+    const std::uint64_t now = SDL_GetTicksNS();
+    if (now - flushedAt_ >= kSaveFlushIntervalNs) {
+      save_->flush();
+      flushedAt_ = now;
+    }
+  }
   return true;
 }
 
@@ -378,6 +390,7 @@ int Run::close() {
   if (save_) {
     machine_->setSaveObserver(nullptr);
     save_->changed(machine_->state().prgRam);
+    save_->flush();
     if (!save_->error().empty()) {
       if (!saveSaid_) {
         saveSaid_ = true;

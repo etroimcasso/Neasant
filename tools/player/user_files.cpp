@@ -1,6 +1,5 @@
 #include "player/user_files.h"
 
-#include <algorithm>
 #include <exception>
 #include <fstream>
 #include <iterator>
@@ -124,18 +123,21 @@ CartridgeSave::Load CartridgeSave::loadInto(std::vector<std::uint8_t>& save, std
 
 void CartridgeSave::changed(std::span<const std::uint8_t> save) {
   if (save.empty()) return;  // a cartridge with no save keeps no file
-  if (last_.size() == save.size() && std::equal(save.begin(), save.end(), last_.begin())) {
-    return;  // the file would say exactly what it says already
-  }
+  held_.assign(save.begin(), save.end());
+}
+
+void CartridgeSave::flush() {
+  if (held_.empty()) return;  // nothing reported since the run began
+  if (held_ == last_) return;  // the file would say exactly what it says already
   try {
-    files_.write(name_, save);
+    files_.write(name_, held_);
   } catch (const std::exception& refused) {
-    // Called from inside a running machine: a person mid-game is told once that their
-    // save is not reaching the disk, rather than dropped out of the run.
+    // A person mid-game is told once that their save is not reaching the disk, rather
+    // than dropped out of the run; the bytes stay held for the next flush.
     if (error_.empty()) error_ = refused.what();
     return;
   }
-  last_.assign(save.begin(), save.end());
+  last_ = held_;
   wrote_ = true;
 }
 

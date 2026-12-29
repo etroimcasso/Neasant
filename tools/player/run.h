@@ -178,6 +178,7 @@ class Run final : public FrameObserver {
   std::optional<std::filesystem::path> filesRoot_;  // where the person's files go; nothing where the platform did not say
   std::optional<CartridgeSave> save_;               // the cartridge's save in the store; nothing without a battery or a store
   bool saveSaid_ = false;                           // the disk's refusal of the save has been said
+  std::uint64_t flushedAt_ = 0;                     // when the save was last flushed
 
   SDL_AudioStream* stream_ = nullptr;   // the playback stream; null under --mute or where no device opened
   std::vector<std::int16_t> samples_;   // the frames one step yields at most, plus one, allocated once
