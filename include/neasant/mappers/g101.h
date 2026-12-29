@@ -6,8 +6,10 @@
 // with the second-last bank, so the select stands at $C000-$DFFF and the fixed bank at
 // $8000-$9FFF; eight registers select 1 KB CHR ROM banks over the pattern tables; a mirroring
 // bit drives CIRAM A10 from PPU A10 or PPU A11. Major League's board, submapper 1, ties CIRAM
-// A10 high and disconnects the mode and mirroring register. The chip has no interrupt and no
-// sound (NESdev wiki, "INES Mapper 032": Banks, Registers, Notes; "NES 2.0 submappers", 032).
+// A10 high and disconnects the mode and mirroring register. The board's 8 KB of PRG RAM, which
+// the chip does not decode, answers $6000-$7FFF on its own: Image Fight keeps its map there. The
+// chip has no interrupt and no sound (NESdev wiki, "INES Mapper 032": Banks, Registers, Notes;
+// "NES 2.0 submappers", 032).
 
 #include "neasant/nes/cartridge.h"
 
@@ -44,8 +46,9 @@ struct G101 {
 // two, laid as the mode bit says; a write to $8000-$FFFF lands in the register address bits
 // 15-12 name, $8 and $A the two selects, $9 the mode and mirroring bits on every board but
 // Major League's, $B the CHR register address bits 2-0 name, nothing else of the address
-// counting, and $C to $F nothing. Every other address, $6000-$7FFF among them, is nobody's on
-// this board and answers false with `data` untouched.
+// counting, and $C to $F nothing; at $6000-$7FFF the board's PRG RAM when the cartridge carries
+// it, a read answered and a write landing. Every other address, and that window on a cartridge
+// with no RAM, is nobody's on this board and answers false with `data` untouched.
 bool cpuCycle(G101& board, const Cartridge& cartridge, CpuPins& pins,
               std::span<std::uint8_t> prgRam);
 

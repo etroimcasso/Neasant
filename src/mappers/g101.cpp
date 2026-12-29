@@ -18,11 +18,16 @@ bool majorLeague(const Cartridge& cartridge) noexcept {
 
 }  // namespace
 
-bool cpuCycle(G101& board, const Cartridge& cartridge, CpuPins& pins, std::span<std::uint8_t>) {
-  // Banks lists no $6000 window: the 8 KB an iNES header infers is carried and decoded by
-  // nothing, and nothing below $8000 is the board's.
-  if (!pins.romSelect()) return false;
+bool cpuCycle(G101& board, const Cartridge& cartridge, CpuPins& pins,
+              std::span<std::uint8_t> prgRam) {
   const auto address = static_cast<std::size_t>(pins.address);
+  if (!pins.romSelect()) {
+    // The chip decodes no $6000 window (Banks); the board's RAM answers $6000-$7FFF on its
+    // own whenever the cartridge carries it, as Image Fight's map buffer there requires.
+    if (address < 0x6000 || cartridge.prgRamBytes == 0) return false;
+    boards::accessPrgRam(pins, prgRam, address - 0x6000);
+    return true;
+  }
   if (!pins.write) {
     // Banks: "CPU $8000-$9FFF (or $C000-$DFFF): 8 KiB switchable PRG ROM bank", "CPU
     // $A000-$BFFF: 8 KiB switchable PRG ROM bank", "CPU $C000-$DFFF (or $8000-$9FFF): 8 KiB PRG

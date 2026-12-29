@@ -379,9 +379,9 @@ TEST(G101Board, BoardForRefusals) {
   EXPECT_EQ(refusal(boardHeader(32, 8, 16), {.chrRamBytes = 8192}),
             chr + "131072 bytes of CHR ROM and 8192 of CHR RAM");
   EXPECT_EQ(refusal(boardHeader(32, 8, 16), {.prgRamBytes = 2048}),
-            "G-101 carries no PRG RAM; the header declares 2048 bytes");
+            "G-101's board carries 8 KB of PRG RAM or none; the header declares 2048 bytes");
   EXPECT_EQ(refusal(boardHeader(32, 8, 16), {.prgRamBytes = 16384}),
-            "G-101 carries no PRG RAM; the header declares 16384 bytes");
+            "G-101's board carries 8 KB of PRG RAM or none; the header declares 16384 bytes");
   EXPECT_EQ(refusal(boardHeader(32, 8, 16), {.mirroring = Mirroring::FourScreen}),
             "G-101 has no four-screen RAM");
   EXPECT_EQ(refusal(boardHeader(32, 8, 16), {.submapper = 1, .mirroring = Mirroring::FourScreen}),
@@ -455,10 +455,6 @@ TEST(G101Board, PowerOnMapsBankZeroUnderTheFixedLastTwoWithVerticalMirroring) {
   EXPECT_EQ(rig.read(0xDFF0), (CpuAnswer{true, 0xF1}));
   EXPECT_EQ(rig.read(0xE000), (CpuAnswer{true, 15}));
   EXPECT_EQ(rig.read(0xFFF0), (CpuAnswer{true, 0xF0}));
-  EXPECT_EQ(rig.read(0x6000), (CpuAnswer{false, 0x5A}));
-  EXPECT_FALSE(rig.write(0x6000, 1));
-  EXPECT_EQ(rig.prgRam[0], 0);
-  EXPECT_EQ(rig.read(0x7FFF), (CpuAnswer{false, 0x5A}));
   EXPECT_EQ(rig.read(0x5FFF), (CpuAnswer{false, 0x5A}));
   EXPECT_EQ(rig.read(0x4020), (CpuAnswer{false, 0x5A}));
   EXPECT_EQ(windows(rig), (std::array<std::uint8_t, 8>{}));
@@ -479,6 +475,29 @@ TEST(G101Board, PowerOnMapsBankZeroUnderTheFixedLastTwoWithVerticalMirroring) {
   Rig sensei = aiSensei();
   EXPECT_EQ(sensei.read(0xC000), (CpuAnswer{true, 30}));
   EXPECT_EQ(sensei.read(0xE000), (CpuAnswer{true, 31}));
+}
+
+// The board's RAM, which the chip does not decode: Image Fight keeps its map buffer at
+// $6000-$7FFF, its stores there read back (the game's own accesses, 7.I's gate).
+TEST(G101Board, TheBoardsRamAnswersSixThousandToEightThousand) {
+  Rig rig = imageFight();
+  EXPECT_EQ(rig.read(0x6000), (CpuAnswer{true, 0}));
+  EXPECT_TRUE(rig.write(0x6000, 0x41));
+  EXPECT_EQ(rig.prgRam[0], 0x41);
+  EXPECT_EQ(rig.read(0x6000), (CpuAnswer{true, 0x41}));
+  EXPECT_TRUE(rig.write(0x7DDE, 0x28));
+  EXPECT_EQ(rig.prgRam[0x1DDE], 0x28);
+  EXPECT_EQ(rig.read(0x7DDE), (CpuAnswer{true, 0x28}));
+  EXPECT_EQ(rig.read(0x7FFF), (CpuAnswer{true, 0}));
+  const G101 before = g101Of(rig);
+  EXPECT_TRUE(rig.write(0x7000, 0xFF));
+  EXPECT_EQ(g101Of(rig), before) << "no register below $8000";
+  EXPECT_EQ(rig.read(0x5FFF), (CpuAnswer{false, 0x5A}));
+
+  Rig bare(markedImage(boardHeader(32, 8, 16), 16, 128), {.prgRamBytes = 0});
+  EXPECT_EQ(bare.read(0x6000), (CpuAnswer{false, 0x5A}));
+  EXPECT_FALSE(bare.write(0x6000, 1));
+  EXPECT_EQ(bare.read(0x7FFF), (CpuAnswer{false, 0x5A}));
 }
 
 // "INES Mapper 032", Banks, PRG Select 0, Mirroring Control, PRG Mode, PRG Select 1;

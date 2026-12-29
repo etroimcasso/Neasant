@@ -652,12 +652,12 @@ Board g101For(const Cartridge& cartridge) {
     throw std::invalid_argument("G-101 carries 8 to 256 KB of CHR ROM in 1 KB banks and no CHR "
                                 "RAM; the header declares " + chrDeclared(cartridge));
   }
-  // The PRG RAM: none on the page; the 8 KB an iNES header infers is carried in the cartridge
-  // and decoded by nothing.
+  // The PRG RAM: the board's 8 KB at $6000-$7FFF, which the chip does not decode and Image
+  // Fight keeps its map in, or none.
   const std::size_t prgRam = cartridge.prgRamBytes;
   if (prgRam != 0 && prgRam != 8192) {
-    throw std::invalid_argument("G-101 carries no PRG RAM; the header declares " +
-                                std::to_string(prgRam) + " bytes");
+    throw std::invalid_argument("G-101's board carries 8 KB of PRG RAM or none; the header "
+                                "declares " + std::to_string(prgRam) + " bytes");
   }
   requireNoExtraNametables("G-101", cartridge);
   // The register selects the two arrangements; on Major League's board CIRAM A10 is tied high,
