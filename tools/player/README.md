@@ -35,7 +35,10 @@ Circuit '91, Heisei Tensai Bakabon, Dream Master, Splatterhouse: Wanpaku Graffit
 Wagan Land 2 and 3); each runs as its board under `--mapper 210`, with `--submapper 1` naming
 the 175 and `--submapper 2` the 340 where the header's battery bit would tell otherwise, and
 Family Circuit '91 takes `--prg-ram 2048` beside them, the 2 KB its board repeats through the
-window.
+window. Six Taito cartridges carry a header naming mapper 33 whose board is the TC0690, mapper
+48, the TC0190's banking with a scanline counter the TC0190 lacks: Bakushou!! Jinsei Gekijou 3,
+Bubble Bobble 2, Captain Saver, Don Doko Don 2 and the Japanese releases of The Flintstones: The
+Rescue of Dino & Hoppy and The Jetsons: Cogswell's Caper; each runs under `--mapper 48`.
 
 `--console famicom` runs the cartridge in a Famicom, whose cartridge connector carries the
 board's own sound back into the console's output; the default, `nes`, is an NES, whose

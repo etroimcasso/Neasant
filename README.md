@@ -36,11 +36,11 @@ The CPU, the machine around it, the PPU, the APU and the cartridge are built and
 NROM, MMC1, UxROM, CNROM, MMC3 with its TxSROM, TQROM and four-screen boards, MMC6, MMC5,
 AxROM, MMC2, MMC4, Color Dreams, CPROM, the Namco 163 with its eight wavetable channels, the
 Namco 175 and 340, the Namco 108 and the three boards that rewire its CHR lines, Irem's G-101,
-Jaleco's SS88006, Taito's TC0190, VRC2 and VRC4 on every board Konami wired them to, VRC6 with
-its two pulses and sawtooth, VRC7 with its FM synthesis, BNROM, GxROM, Sunsoft-3, Sunsoft-4,
-FME-7 with the 5B's sound, VRC3, VRC1 and NES-EVENT are the boards. The palette decoder,
-a second library beside the core, turns the picture's dots into colour with a table decoded from
-the chip's measured output or a `.pal` table of the host's own.
+Jaleco's SS88006, Taito's TC0190 and TC0690, VRC2 and VRC4 on every board Konami wired them to,
+VRC6 with its two pulses and sawtooth, VRC7 with its FM synthesis, BNROM, GxROM, Sunsoft-3,
+Sunsoft-4, FME-7 with the 5B's sound, VRC3, VRC1 and NES-EVENT are the boards. The palette
+decoder, a second library beside the core, turns the picture's dots into colour with a table
+decoded from the chip's measured output or a `.pal` table of the host's own.
 `nes_player` runs a cartridge in a window with its sound and your controller, and two command-line
 tools, `nes_render` and `nes_picture`, write a cartridge's sound as a WAV file and one of its
 pictures as a BMP file ([tools](tools/README.md)). This table gains a row's link and description as

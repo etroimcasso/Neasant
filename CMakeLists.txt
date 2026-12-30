@@ -84,6 +84,7 @@ add_library(neasant STATIC
   src/mappers/g101.cpp
   src/mappers/tc0190.cpp
   src/mappers/bnrom.cpp
+  src/mappers/tc0690.cpp
   src/mappers/gxrom.cpp
   src/mappers/sunsoft3.cpp
   src/mappers/sunsoft4.cpp

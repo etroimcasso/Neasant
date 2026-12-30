@@ -394,6 +394,20 @@ neasant_add_test(nes_namco_test nes/namco_test.cpp)
 # and running on through a reset. The authored-image helpers are the machine tests'.
 neasant_add_test(nes_irem_jaleco_taito_test nes/irem_jaleco_taito_test.cpp)
 
+# Taito's TC0690 on the pins and on the machine: boardFor's acceptance of every shape, under
+# a mapper-33 header with the mapper overridden among them, and its refusals by message; the
+# power-on state; the two PRG selects under the fixed last two banks with the mask $E003, the
+# two 2 KB CHR registers keeping their whole byte and the four 1 KB ones, the mirroring
+# register at $E000 on the CIRAM lines; the latch written inverted, the clear setting the
+# counter's bit 7 and arming the reload flag once until the next clock, the A12 filter's three
+# cycles low, the counter reloading and counting down, the output rising four CPU cycles after
+# the clock that trips it, the acknowledge clearing the output and a trip on its way, the
+# board as a value; on the machine the interrupt through $2006 counted to the cycle beside an
+# MMC3 running the same program, the sprite fetches clocking the counter once a line, a
+# snapshot carrying the chip, a reset keeping the pending interrupt and a TC0190's snapshot
+# refused. The authored-image helpers are the machine tests'.
+neasant_add_test(nes_tc0690_test nes/tc0690_test.cpp)
+
 # The machine around the core: construction from a config value and its refusals, one
 # CPU cycle a step with the reset sequence over the first seven, the master-cycle budget
 # and its overshoot, the bus decode over work RAM, the cartridge, open bus, the PPU's

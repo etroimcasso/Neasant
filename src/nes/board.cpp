@@ -746,6 +746,42 @@ Board bnromFor(const Cartridge& cartridge) {
   return Board{Bnrom{}};
 }
 
+// Mapper 48 and what the TC0690 boards carry (NESdev wiki, "INES Mapper 048": the lead,
+// Registers, PRG Setup, CHR Setup; "INES Mapper 033", the note on the 2 KB banks; "NES 2.0
+// submappers": no entry for mapper 48).
+Board tc0690For(const Cartridge& cartridge) {
+  // The PRG ROM: the selects' six bits; the last two banks are fixed whatever the count, so two
+  // banks are enough.
+  const std::size_t prgRom = cartridge.prgRom.size();
+  if (!powerOfTwoWithin(prgRom, 16384, 524288)) {
+    throw std::invalid_argument(
+        "TC0690 carries a power of two from 16 KB to 512 KB of PRG ROM in 8 KB banks; the header "
+        "declares " + std::to_string(prgRom) + " bytes");
+  }
+  // The CHR: ROM alone, the 2 KB registers' whole byte reaching 512 KB.
+  if (cartridge.chrRamBytes != 0 || !powerOfTwoWithin(cartridge.chrRom.size(), 8192, 524288)) {
+    throw std::invalid_argument("TC0690 carries 8 to 512 KB of CHR ROM in 2 KB and 1 KB banks and "
+                                "no CHR RAM; the header declares " + chrDeclared(cartridge));
+  }
+  // The PRG RAM: none on the page; the 8 KB an iNES header infers is carried in the cartridge
+  // and decoded by nothing.
+  const std::size_t prgRam = cartridge.prgRamBytes;
+  if (prgRam != 0 && prgRam != 8192) {
+    throw std::invalid_argument("TC0690 carries no PRG RAM; the header declares " +
+                                std::to_string(prgRam) + " bytes");
+  }
+  requireNoExtraNametables("TC0690", cartridge);
+  if (namesSingleScreen(cartridge)) {
+    throw std::invalid_argument("TC0690 has no single-screen wiring; its mirroring register "
+                                "selects the two arrangements");
+  }
+  if (cartridge.submapper != 0) {
+    throw std::invalid_argument("no submapper of mapper 48 is defined; the header names " +
+                                std::to_string(cartridge.submapper));
+  }
+  return Board{Tc0690{}};
+}
+
 // Mapper 66 and what GxROM carries (NESdev wiki, "GxROM": the infobox, Board Types, Banks,
 // Registers, Variants; "NES 2.0 submappers": no entry for mapper 66).
 Board gxromFor(const Cartridge& cartridge) {
@@ -1343,6 +1379,8 @@ Board boardFor(const Cartridge& cartridge, std::span<const std::uint8_t> ramSeed
       return tc0190For(cartridge);
     case 34:
       return bnromFor(cartridge);
+    case 48:
+      return tc0690For(cartridge);
     case 66:
       return gxromFor(cartridge);
     case 67:
@@ -1383,7 +1421,7 @@ Board boardFor(const Cartridge& cartridge, std::span<const std::uint8_t> ramSeed
                                   "9 (MMC2), 10 (MMC4), 11 (Color Dreams), 13 (CPROM), "
                                   "18 (SS88006), 19 (Namco 163), 21 (VRC4), 22 (VRC2), "
                                   "23 (VRC2, VRC4), 24 (VRC6), 25 (VRC2, VRC4), 26 (VRC6), "
-                                  "32 (G-101), 33 (TC0190), 34 (BNROM), "
+                                  "32 (G-101), 33 (TC0190), 34 (BNROM), 48 (TC0690), "
                                   "66 (GxROM), 67 (Sunsoft-3), 68 (Sunsoft-4), 69 (FME-7), "
                                   "73 (VRC3), 75 (VRC1), 76 (NAMCOT-3446), 85 (VRC7), "
                                   "88 (Namco 108, 128 KB CHR), 95 (NAMCOT-3425), "
