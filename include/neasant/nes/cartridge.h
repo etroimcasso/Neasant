@@ -117,8 +117,9 @@ struct CartridgeOverrides {
 
 // A cartridge: its header, its two ROM areas copied out of the image, and the values the
 // board is built from once the overrides are applied. The two RAM sizes are the volatile
-// and battery-backed halves summed, on mapper 19 plus the chip's 128 bytes; `battery` says
-// whether the machine reports the PRG RAM as the save.
+// and battery-backed halves summed, on mapper 19 plus the chip's 128 bytes, on mapper 16 under
+// an iNES header the LZ93D50's 256-byte EEPROM when the battery bit is set and nothing
+// otherwise; `battery` says whether the machine reports the PRG RAM as the save.
 struct Cartridge {
   CartridgeHeader header;
   std::vector<std::uint8_t> prgRom;
@@ -144,7 +145,9 @@ struct Cartridge {
 // mapper 119 the cartridge carries the 8 KB its board has beside the ROM, and on mapper 13
 // the 16 KB CPROM has, and on mapper 5 the PRG RAM is 8 KB with the header's battery bit set
 // and none without, the EKROM and ELROM boards, unless the overrides name a size; and on
-// mapper 19 the chip's 128 bytes of RAM are carried after the PRG RAM named, whatever names it.
+// mapper 19 the chip's 128 bytes of RAM are carried after the PRG RAM named, whatever names it;
+// and on mapper 16 under an iNES header the PRG RAM is the 24C02's 256 bytes when the battery
+// bit is set and the submapper is not 4, and none otherwise.
 [[nodiscard]] Cartridge makeCartridge(std::span<const std::uint8_t> image,
                                       const CartridgeOverrides& overrides = {});
 

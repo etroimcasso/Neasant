@@ -39,6 +39,13 @@ window. Six Taito cartridges carry a header naming mapper 33 whose board is the 
 48, the TC0190's banking with a scanline counter the TC0190 lacks: Bakushou!! Jinsei Gekijou 3,
 Bubble Bobble 2, Captain Saver, Don Doko Don 2 and the Japanese releases of The Flintstones: The
 Rescue of Dino & Hoppy and The Jetsons: Cogswell's Caper; each runs under `--mapper 48`.
+Bandai's mapper-16 cartridges are two chips under one number, which the header does not tell
+apart: the FCG-1 and FCG-2 answer at `$6000-$7FFF` and the LZ93D50 at `$8000-$FFFF`, so
+`--submapper 4` names the FCG-1/2 and `--submapper 5` the LZ93D50, and both answer under
+neither. Four LZ93D50 cartridges carry a 24C02 EEPROM their dumps' headers do not mark, Dragon
+Ball Z II and III, Dragon Ball Z Gaiden and Rokudenashi Blues; each takes `--prg-ram 256
+--battery on`, the EEPROM's 256 bytes as the save. Without them none of the four keeps a save,
+and Rokudenashi Blues stops at its first access to the EEPROM.
 
 `--console famicom` runs the cartridge in a Famicom, whose cartridge connector carries the
 board's own sound back into the console's output; the default, `nes`, is an NES, whose

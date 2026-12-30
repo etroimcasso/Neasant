@@ -408,6 +408,24 @@ neasant_add_test(nes_irem_jaleco_taito_test nes/irem_jaleco_taito_test.cpp)
 # refused. The authored-image helpers are the machine tests'.
 neasant_add_test(nes_tc0690_test nes/tc0690_test.cpp)
 
+# Bandai's FCG-1, FCG-2 and LZ93D50 on the pins and on the machine: boardFor's acceptance of
+# every shape, the EEPROM carried by the header's battery bit or an override and refused on
+# the FCG-1/2, and its refusals by message naming mappers 153, 157 and 159; the power-on
+# state; the eight CHR registers, the PRG register and the arrangement register written from
+# either range under the masks $E00F and $800F, the single screens among the arrangements;
+# the counter written directly in the FCG-1/2's range and through the latch the control
+# register copies in the LZ93D50's, counting down every cycle and raising the output at zero
+# and at an enabling write with the counter at zero, the acknowledge; submappers 4 and 5
+# answering one range alone; the EEPROM's read bit under the direction bit, the 24C02 taking
+# byte and page writes with an acknowledge on every byte and none on a wrong control code,
+# answering current-address, random and sequential reads with the pointer rolling over, a
+# start and a stop read from the data line while the clock is high; the board as a value; on
+# the machine the interrupt counted to the cycle in both ranges, a byte written and read back
+# through the control register by a program with the bytes as the save, the save's size by
+# the battery, a snapshot carrying the board with another board's refused and two machines
+# agreeing. The authored-image helpers are the machine tests'.
+neasant_add_test(nes_bandai_test nes/bandai_test.cpp)
+
 # The machine around the core: construction from a config value and its refusals, one
 # CPU cycle a step with the reset sequence over the first seven, the master-cycle budget
 # and its overshoot, the bus decode over work RAM, the cartridge, open bus, the PPU's

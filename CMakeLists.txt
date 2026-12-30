@@ -77,6 +77,7 @@ add_library(neasant STATIC
   src/mappers/mmc4.cpp
   src/mappers/color_dreams.cpp
   src/mappers/cprom.cpp
+  src/mappers/bandai_fcg.cpp
   src/mappers/ss88006.cpp
   src/mappers/namco163.cpp
   src/mappers/vrc24.cpp

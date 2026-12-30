@@ -512,7 +512,7 @@ TEST(Namco163Board, BoardForRefusals) {
             "submapper 15 is not one of mapper 19's");
   const std::string unbuilt = refusal(inesHeader({.mapper = 255}));
   EXPECT_TRUE(unbuilt.starts_with("mapper 255" + std::string(kNotBuilt))) << unbuilt;
-  EXPECT_NE(unbuilt.find("13 (CPROM), 18 (SS88006), 19 (Namco 163), 21 (VRC4)"),
+  EXPECT_NE(unbuilt.find("13 (CPROM), 16 (Bandai FCG), 18 (SS88006), 19 (Namco 163), 21 (VRC4)"),
             std::string::npos)
       << unbuilt;
   EXPECT_NE(unbuilt.find("119 (TQROM), 206 (Namco 108)"), std::string::npos) << unbuilt;

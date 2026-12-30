@@ -466,6 +466,61 @@ Board cpromFor(const Cartridge& cartridge) {
   return Board{Cprom{}};
 }
 
+// Mapper 16 and what the Bandai FCG-1, FCG-2 and LZ93D50 boards carry, the chip by submapper and
+// the EEPROM by the cartridge's RAM (NESdev wiki, "INES Mapper 016": the lead, the submapper
+// table, Game List, Banks, Similar Mappers; "NES 2.0 submappers", 016).
+Board bandaiFcgFor(const Cartridge& cartridge) {
+  // The PRG ROM: the register's four bits; the last bank is fixed whatever the count, so one bank
+  // is enough.
+  const std::size_t prgRom = cartridge.prgRom.size();
+  if (!powerOfTwoWithin(prgRom, 16384, 262144)) {
+    throw std::invalid_argument(
+        "Bandai FCG carries a power of two from 16 KB to 256 KB of PRG ROM in 16 KB banks; the "
+        "header declares " + std::to_string(prgRom) + " bytes");
+  }
+  // The CHR: ROM alone, the registers' eight bits; the boards with CHR RAM are the page's Similar
+  // Mappers.
+  if (cartridge.chrRamBytes != 0 || !powerOfTwoWithin(cartridge.chrRom.size(), 8192, 262144)) {
+    throw std::invalid_argument("Bandai FCG carries 8 to 256 KB of CHR ROM in 1 KB banks and no "
+                                "CHR RAM, the boards with CHR RAM being mapper 153's and 157's, "
+                                "which are not built; the header declares " +
+                                chrDeclared(cartridge));
+  }
+  // The PRG RAM: the LZ93D50's 24C02, or nothing.
+  const std::size_t prgRam = cartridge.prgRamBytes;
+  if (prgRam != 0 && prgRam != 256) {
+    throw std::invalid_argument(
+        "Bandai FCG carries the LZ93D50's 256-byte 24C02 EEPROM or no RAM; the cartridge carries " +
+        std::to_string(prgRam) + " bytes");
+  }
+  // The arrangement register selects the single screens, so every arrangement the config names
+  // stands aside; only a layout the console's RAM cannot give is refused.
+  requireNoExtraNametables("Bandai FCG", cartridge);
+  switch (cartridge.submapper) {
+    case 0:
+    case 4:
+    case 5:
+      break;
+    case 1:
+      throw std::invalid_argument("submapper 1 of mapper 16 is the LZ93D50 with a 128-byte 24C01, "
+                                  "mapper 159, which is not built");
+    case 2:
+      throw std::invalid_argument("submapper 2 of mapper 16 is the Datach Joint ROM System, "
+                                  "mapper 157, which is not built");
+    case 3:
+      throw std::invalid_argument("submapper 3 of mapper 16 is the LZ93D50 with 8 KB of PRG RAM in "
+                                  "place of the EEPROM, mapper 153, which is not built");
+    default:
+      throw std::invalid_argument("submapper " + std::to_string(cartridge.submapper) +
+                                  " is not one of mapper 16's");
+  }
+  if (cartridge.submapper == 4 && prgRam != 0) {
+    throw std::invalid_argument("the FCG-1 and FCG-2 (submapper 4 of mapper 16) carry no EEPROM; "
+                                "the cartridge carries " + std::to_string(prgRam) + " bytes");
+  }
+  return Board{BandaiFcg{}};
+}
+
 // Mapper 18 and what the SS88006 boards carry (NESdev wiki, "INES Mapper 018": the infobox,
 // Banks, Registers; "NES 2.0 submappers": no entry for mapper 18).
 Board ss88006For(const Cartridge& cartridge) {
@@ -1361,6 +1416,8 @@ Board boardFor(const Cartridge& cartridge, std::span<const std::uint8_t> ramSeed
       return colorDreamsFor(cartridge);
     case 13:
       return cpromFor(cartridge);
+    case 16:
+      return bandaiFcgFor(cartridge);
     case 18:
       return ss88006For(cartridge);
     case 19:
@@ -1419,9 +1476,9 @@ Board boardFor(const Cartridge& cartridge, std::span<const std::uint8_t> ramSeed
                                   " is not built; the boards built are 0 (NROM), 1 (MMC1), "
                                   "2 (UxROM), 3 (CNROM), 4 (MMC3), 5 (MMC5), 7 (AxROM), "
                                   "9 (MMC2), 10 (MMC4), 11 (Color Dreams), 13 (CPROM), "
-                                  "18 (SS88006), 19 (Namco 163), 21 (VRC4), 22 (VRC2), "
-                                  "23 (VRC2, VRC4), 24 (VRC6), 25 (VRC2, VRC4), 26 (VRC6), "
-                                  "32 (G-101), 33 (TC0190), 34 (BNROM), 48 (TC0690), "
+                                  "16 (Bandai FCG), 18 (SS88006), 19 (Namco 163), 21 (VRC4), "
+                                  "22 (VRC2), 23 (VRC2, VRC4), 24 (VRC6), 25 (VRC2, VRC4), "
+                                  "26 (VRC6), 32 (G-101), 33 (TC0190), 34 (BNROM), 48 (TC0690), "
                                   "66 (GxROM), 67 (Sunsoft-3), 68 (Sunsoft-4), 69 (FME-7), "
                                   "73 (VRC3), 75 (VRC1), 76 (NAMCOT-3446), 85 (VRC7), "
                                   "88 (Namco 108, 128 KB CHR), 95 (NAMCOT-3425), "

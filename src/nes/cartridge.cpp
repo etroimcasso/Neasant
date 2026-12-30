@@ -177,6 +177,15 @@ Cartridge makeCartridge(std::span<const std::uint8_t> image, const CartridgeOver
   if (header.format == HeaderFormat::Ines && cartridge.mapper == 5 && !overrides.prgRamBytes) {
     cartridge.prgRamBytes = header.battery ? 8192 : 0;
   }
+  // NESdev wiki, "INES Mapper 016", the lead and Game List: the boards carry no PRG RAM, and the
+  // LZ93D50's 24C02 EEPROM of 256 bytes is what a NES 2.0 byte 10 of $20 names and an iNES header
+  // can mark only by its battery bit; under an iNES header the cartridge carries the 256 bytes
+  // when the header's battery bit is set and the submapper is not 4, the FCG-1 and FCG-2 carrying
+  // no EEPROM, and none otherwise, the 8 KB byte 8 infers standing for nothing on these boards; a
+  // NES 2.0 header declares its own and an override names a size (bandai_fcg.h).
+  if (header.format == HeaderFormat::Ines && cartridge.mapper == 16 && !overrides.prgRamBytes) {
+    cartridge.prgRamBytes = header.battery && cartridge.submapper != 4 ? 256 : 0;
+  }
   // NESdev wiki, "INES Mapper 019", the lead and Notes: the chip's 128 bytes of RAM, which NES
   // 2.0's RAM fields do not include and an iNES header cannot name, are carried after the PRG RAM
   // the header or an override names, the save's tail on a cartridge with a battery (namco163.h).

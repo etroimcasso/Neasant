@@ -36,7 +36,8 @@ The CPU, the machine around it, the PPU, the APU and the cartridge are built and
 NROM, MMC1, UxROM, CNROM, MMC3 with its TxSROM, TQROM and four-screen boards, MMC6, MMC5,
 AxROM, MMC2, MMC4, Color Dreams, CPROM, the Namco 163 with its eight wavetable channels, the
 Namco 175 and 340, the Namco 108 and the three boards that rewire its CHR lines, Irem's G-101,
-Jaleco's SS88006, Taito's TC0190 and TC0690, VRC2 and VRC4 on every board Konami wired them to,
+Jaleco's SS88006, Taito's TC0190 and TC0690, Bandai's FCG-1, FCG-2 and LZ93D50 with the 24C02
+EEPROM as the save, VRC2 and VRC4 on every board Konami wired them to,
 VRC6 with its two pulses and sawtooth, VRC7 with its FM synthesis, BNROM, GxROM, Sunsoft-3,
 Sunsoft-4, FME-7 with the 5B's sound, VRC3, VRC1 and NES-EVENT are the boards. The palette
 decoder, a second library beside the core, turns the picture's dots into colour with a table
