@@ -560,8 +560,11 @@ here says it is what a console does.
 - **The Famicom's stage.** "APU Mixer": "The Famicom hardware instead ONLY specifies a
   first-order high-pass filter at 37 Hz, followed by the unknown (and varying) properties of
   the RF modulator and demodulator." The chip's stage is the NES's.
-- **The decimator.** The mean over a sample's CPU cycles is a choice of this implementation
-  and no part of the console; it lets through, attenuated, what lies above half the rate.
+- **The conversion to samples.** The band limit at half the rate, its 16-period window and its
+  Blackman-windowed sinc are a choice of this implementation and no part of the console: the
+  console's output is continuous and a host's rate is its own. The window's half-width sets the
+  delay, a third of a millisecond at 48 000 Hz, and the ripple a sharp edge shows one period
+  either side.
 - **The triangle at its two shortest periods.** blargg's reference: "the resulting frequency
   is so high that the DAC effectively outputs a value half way between 7 and 8." The chip
   steps the sequencer at those periods as at any other. No case measures the result.

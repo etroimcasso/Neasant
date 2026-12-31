@@ -106,6 +106,22 @@ constexpr std::int64_t kFamicomHighPassStep = 2179;
 constexpr std::uint32_t kSamplePeriod = 236250000;
 constexpr std::uint32_t kCyclePeriodPerHertz = 132;
 
+// The conversion to samples (apuSample): a step at a CPU cycle boundary is spread over the
+// 33 samples within 16 periods of it by the band-limited step, the integral of
+// sin(pi x) / (pi x) under the Blackman window 0.42 + 0.5 cos(pi x / 16) + 0.08 cos(pi x / 8)
+// over -16 < x < 16 periods, scaled so a step's rises sum to one level. The table holds
+// the step's rise over each of the 33 periods at each of 128 phases a period and at the
+// phase one whole period on, in units of 1 / 65 536 of the level; a step between two
+// phases takes the two rows by its fraction, in 65 536ths of a phase, so the pending
+// sums and the output count in 1 / 2^32 of a level. The table is computed once, from the
+// formulas, in whole-number arithmetic.
+constexpr int kBandHalfWidth = 16;
+constexpr std::size_t kBandSlots = 33;
+constexpr std::uint32_t kBandPhases = 128;
+constexpr std::int64_t kBandOne = 65536;
+constexpr std::int64_t kBandFraction = 65536;
+constexpr int kBandLevelShift = 32;
+
 // The triangle's and the noise's places among the length counters, $4015's bit order.
 constexpr std::size_t kTriangleChannel = 2;
 constexpr std::size_t kNoiseChannel = 3;
@@ -637,18 +653,185 @@ std::int16_t apuFilter(ApuState& state, std::int16_t level, Console console) noe
   return static_cast<std::int16_t>(out);
 }
 
+namespace {
+
+// The table's arithmetic counts in units of 2^-60, so every platform computes the same
+// table bit for bit.
+constexpr int kFixedShift = 60;
+constexpr std::int64_t kFixedOne = std::int64_t{1} << kFixedShift;
+// pi and 1 / pi in those units, rounded to the nearest.
+constexpr std::int64_t kFixedPi = 3622009729038561421;
+constexpr std::int64_t kFixedInversePi = 366986312910250153;
+
+// The band-limited step's samples: 128 a period across the window's 32 periods, so the
+// table's points are x = i / 128 - 16 for i from 0 to 4096, and the sines and cosines the
+// kernel takes are of whole multiples of pi / 4096.
+constexpr std::size_t kStepPoints = std::size_t{2} * kBandHalfWidth * kBandPhases;
+constexpr std::size_t kStepCentre = kStepPoints / 2;
+constexpr std::int64_t kAngleUnits = 4096;
+
+// The product of two numbers in units of 2^-60, in the same units, rounded toward 0; the
+// 128-bit product is formed from 32-bit halves. Every operand the table takes is below 8
+// in magnitude, so the product is too.
+std::int64_t fixedProduct(std::int64_t a, std::int64_t b) noexcept {
+  const bool negative = (a < 0) != (b < 0);
+  const std::uint64_t x = a < 0 ? 0 - static_cast<std::uint64_t>(a) : static_cast<std::uint64_t>(a);
+  const std::uint64_t y = b < 0 ? 0 - static_cast<std::uint64_t>(b) : static_cast<std::uint64_t>(b);
+  constexpr std::uint64_t kLowHalf = 0xFFFFFFFFu;
+  const std::uint64_t low = (x & kLowHalf) * (y & kLowHalf);
+  const std::uint64_t crossOne = (x & kLowHalf) * (y >> 32);
+  const std::uint64_t crossTwo = (x >> 32) * (y & kLowHalf);
+  const std::uint64_t high = (x >> 32) * (y >> 32);
+  const std::uint64_t middle = (low >> 32) + (crossOne & kLowHalf) + (crossTwo & kLowHalf);
+  const std::uint64_t productLow = (low & kLowHalf) | (middle << 32);
+  const std::uint64_t productHigh = high + (crossOne >> 32) + (crossTwo >> 32) + (middle >> 32);
+  const std::uint64_t magnitude =
+      (productHigh << (64 - kFixedShift)) | (productLow >> kFixedShift);
+  return negative ? -static_cast<std::int64_t>(magnitude) : static_cast<std::int64_t>(magnitude);
+}
+
+// `value` times `multiplier` over `divisor`, rounded toward 0, without forming the full
+// product: the quotient and the remainder are scaled apart.
+std::int64_t scaledQuotient(std::int64_t value, std::int64_t multiplier,
+                            std::int64_t divisor) noexcept {
+  return value / divisor * multiplier + value % divisor * multiplier / divisor;
+}
+
+// sin(pi m / 4096) in units of 2^-60: the angle reduced to a quarter wave by the sine's
+// symmetries, then its power series x - x^3 / 3! + x^5 / 5! - ..., each term the last
+// times x^2 over the next two factors, taken until a term vanishes.
+std::int64_t sinePiOver4096(std::int64_t m) noexcept {
+  m %= 2 * kAngleUnits;
+  if (m < 0) m += 2 * kAngleUnits;
+  bool negative = false;
+  if (m >= kAngleUnits) {
+    m -= kAngleUnits;
+    negative = true;
+  }
+  if (m > kAngleUnits / 2) m = kAngleUnits - m;
+  const std::int64_t angle = scaledQuotient(kFixedPi, m, kAngleUnits);
+  const std::int64_t square = fixedProduct(angle, angle);
+  std::int64_t term = angle;
+  std::int64_t sum = angle;
+  for (std::int64_t k = 1; term != 0; ++k) {
+    term = -fixedProduct(term, square) / ((2 * k) * (2 * k + 1));
+    sum += term;
+  }
+  return negative ? -sum : sum;
+}
+
+// The kernel at x = n / 256 periods, n odd from 1 to 4095, the midpoints of the table's
+// intervals on the positive side, in units of 2^-60: sin(pi x) / (pi x) times the Blackman
+// window 0.42 + 0.5 cos(pi x / 16) + 0.08 cos(pi x / 8). In units of pi / 4096, pi x is
+// 16 n, pi x / 16 is n and pi x / 8 is 2 n; a cosine is the sine a quarter wave on.
+std::int64_t bandKernel(std::int64_t n) noexcept {
+  const std::int64_t sine = fixedProduct(sinePiOver4096(16 * n), kFixedInversePi);
+  const std::int64_t sinc = sine / n * 256 + sine % n * 256 / n;
+  const std::int64_t window = scaledQuotient(kFixedOne, 21, 50) +
+                              (sinePiOver4096(n + kAngleUnits / 2) >> 1) +
+                              sinePiOver4096(2 * n + kAngleUnits / 2) * 2 / 25;
+  return fixedProduct(sinc, window);
+}
+
+using BandRises = std::array<std::array<std::int32_t, kBandSlots>, kBandPhases + 1>;
+
+// The band-limited step S at x = i / 128 - 16 for i from 0 to 4096, in units of
+// 1 / 65 536 of a level, built from the centre outward so it is exactly symmetric:
+// S[2048] is 32 768; above it S[i] is 32 768 plus 65 536 times the kernel's sum over the
+// midpoints from the centre to i, over twice its sum over the half-window, rounded to the
+// nearest, a half upward; below it S[i] is 65 536 less S[4096 - i]. So S[0] is 0 and
+// S[4096] 65 536. The kernel's values are summed in units of 2^-52 and the sums taken to
+// 2^-36 before the division, so nothing overflows.
+std::array<std::int64_t, kStepPoints + 1> bandStep() noexcept {
+  std::array<std::int64_t, kStepCentre + 1> area{};
+  for (std::size_t k = 0; k < kStepCentre; ++k) {
+    area[k + 1] = area[k] + (bandKernel(2 * static_cast<std::int64_t>(k) + 1) >> 8);
+  }
+  const std::int64_t whole = area[kStepCentre] >> 16;
+  std::array<std::int64_t, kStepPoints + 1> step{};
+  step[kStepCentre] = kBandOne / 2;
+  for (std::size_t k = 1; k <= kStepCentre; ++k) {
+    const std::int64_t rise = ((area[k] >> 16) * kBandOne + whole) / (2 * whole);
+    step[kStepCentre + k] = kBandOne / 2 + rise;
+    step[kStepCentre - k] = kBandOne / 2 - rise;
+  }
+  return step;
+}
+
+// The table of rises: for a step at phase q / 128 into a period, q from 0 to 128, and a
+// sample m from 0 to 32 counted from the next one, the step's rise between the instants
+// m - 1 and m, S[(m + 1) 128 - q] less S[m 128 - q], with S 0 below the table and 65 536
+// above it. Each row sums to 65 536.
+BandRises bandRisesBuilt() noexcept {
+  const std::array<std::int64_t, kStepPoints + 1> step = bandStep();
+  const auto at = [&step](std::int64_t i) {
+    if (i < 0) return std::int64_t{0};
+    if (i > static_cast<std::int64_t>(kStepPoints)) return kBandOne;
+    return step[static_cast<std::size_t>(i)];
+  };
+  BandRises rises{};
+  for (std::size_t q = 0; q <= kBandPhases; ++q) {
+    for (std::size_t m = 0; m < kBandSlots; ++m) {
+      const auto phase = static_cast<std::int64_t>(q);
+      const auto slot = static_cast<std::int64_t>(m);
+      rises[q][m] = static_cast<std::int32_t>(at((slot + 1) * kBandPhases - phase) -
+                                              at(slot * kBandPhases - phase));
+    }
+  }
+  return rises;
+}
+
+// The table, built at its first use and held for the program's life; it allocates nothing.
+const BandRises& bandRises() noexcept {
+  static const BandRises rises = bandRisesBuilt();
+  return rises;
+}
+
+}  // namespace
+
+std::optional<std::int16_t> apuSample(ApuDecimator& decimator, std::int16_t level,
+                                      std::uint32_t audioRate) noexcept {
+  if (audioRate == 0) return std::nullopt;
+  // A changed level is a step at the cycle's start, `elapsed` into the period: its place
+  // in 128ths of a period, with the remainder in 65 536ths of one, takes the table's two
+  // neighbouring rows by the fraction, and the 33 rises reach the next 33 samples. The
+  // rises of the two rows each sum to 65 536, so the step's shares sum to the difference
+  // times 2^32 exactly.
+  if (level != decimator.last) {
+    const std::int64_t difference = std::int64_t{level} - decimator.last;
+    constexpr auto kFractionUnits = static_cast<std::uint64_t>(kBandFraction);
+    const std::uint64_t place =
+        std::uint64_t{decimator.elapsed} * kBandPhases * kFractionUnits / kSamplePeriod;
+    const auto phase = static_cast<std::size_t>(place / kFractionUnits);
+    const auto fraction = static_cast<std::int64_t>(place % kFractionUnits);
+    const BandRises& rises = bandRises();
+    for (std::size_t m = 0; m < kBandSlots; ++m) {
+      const std::int64_t share = std::int64_t{rises[phase][m]} * (kBandFraction - fraction) +
+                                 std::int64_t{rises[phase + 1][m]} * fraction;
+      decimator.pending[(decimator.next + m) % kBandSlots] += difference * share;
+    }
+    decimator.last = level;
+  }
+  decimator.elapsed += kCyclePeriodPerHertz * audioRate;
+  if (decimator.elapsed < kSamplePeriod) return std::nullopt;
+  // The period is complete: its slot's rises join the output, the slot is cleared for the
+  // sample 33 on, and the sample is the output's nearest whole number of levels, a half
+  // upward, held within a sample.
+  decimator.elapsed -= kSamplePeriod;
+  decimator.output += decimator.pending[decimator.next];
+  decimator.pending[decimator.next] = 0;
+  decimator.next = static_cast<std::uint8_t>((decimator.next + 1u) % kBandSlots);
+  const std::int64_t sample =
+      (decimator.output + (std::int64_t{1} << (kBandLevelShift - 1))) >> kBandLevelShift;
+  if (sample > 32767) return std::int16_t{32767};
+  if (sample < -32768) return std::int16_t{-32768};
+  return static_cast<std::int16_t>(sample);
+}
+
 std::optional<std::int16_t> apuDecimate(ApuState& state, const ApuInputs& inputs) noexcept {
   if (inputs.audioRate == 0) return std::nullopt;
-  ApuDecimator& decimator = state.decimator;
-  decimator.sum += apuFilter(state, apuMix(state, inputs.expansion), inputs.console);
-  ++decimator.count;
-  decimator.elapsed += kCyclePeriodPerHertz * inputs.audioRate;
-  if (decimator.elapsed < kSamplePeriod) return std::nullopt;
-  decimator.elapsed -= kSamplePeriod;
-  const auto sample = static_cast<std::int16_t>(decimator.sum / decimator.count);
-  decimator.sum = 0;
-  decimator.count = 0;
-  return sample;
+  return apuSample(state.decimator, apuFilter(state, apuMix(state, inputs.expansion), inputs.console),
+                   inputs.audioRate);
 }
 
 }  // namespace neasant

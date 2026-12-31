@@ -522,11 +522,12 @@ target_compile_definitions(apu_dmc_test PRIVATE
 
 # The APU's output: the mixer's level for each channel alone and together against the mixer
 # page's two formulas, the cartridge's level added and held at a sample's top; the
-# decimator's 37 and 38 cycles a sample at 48 000 Hz, its mean, its highest rate and a rate
-# of 0; on the machine the level a write leaves in the first frame, the frames of a picture,
-# the two drains, the frames a restore and a reset discard, a copy's frames and two machines'
-# equal frames; and blargg's mixer programs on the machine, each measured in its drained
-# frames. The harness and the authored-image helpers are the machine tests'.
+# conversion's 37 and 38 cycles a sample at 48 000 Hz, a step reaching the samples 16
+# periods on, its highest rate and a rate of 0; on the machine a write's step in the frames,
+# the frames of a picture, the two drains, the frames a restore and a reset discard, a
+# copy's frames and two machines' equal frames; and blargg's mixer programs on the machine,
+# each measured in its drained frames. The harness and the authored-image helpers are the
+# machine tests'.
 neasant_add_test(apu_mixer_test apu/mixer_test.cpp nes/rom_harness.cpp)
 target_include_directories(apu_mixer_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/nes)
 target_compile_definitions(apu_mixer_test PRIVATE
@@ -539,6 +540,17 @@ target_compile_definitions(apu_mixer_test PRIVATE
 # and at a rate of 0. The authored-image helpers are the machine tests'.
 neasant_add_test(apu_filter_test apu/filter_test.cpp)
 target_include_directories(apu_filter_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/nes)
+
+# The output's conversion to samples, band-limited to half the rate: the sample clock, a
+# standing level passing whole with its midpoint 16 periods on, the band-limited step's
+# symmetry, a step at half a period and between two phases, an ultrasonic staircase
+# leaving the samples at rest, a square in the band keeping its level and ringing at its
+# edges, the answer held within a sample, a rate of 0 and the highest rate, driven through
+# apu.h; on the machine a triangle at timer period 0 silent on both consoles, a snapshot
+# inside the window and a step's ripple and settling as a Famicom. The authored-image
+# helpers are the machine tests'.
+neasant_add_test(apu_band_test apu/band_test.cpp)
+target_include_directories(apu_band_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/nes)
 
 # The render tool: the WAV writer's header byte by byte for no samples and for some, at
 # two rates, and its samples in order, low byte first; and a cartridge rendered as

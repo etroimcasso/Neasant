@@ -1344,7 +1344,9 @@ TEST(Mmc5Sound, TheLevelIsThePulseCurveAndThePcmStepReversed) {
 TEST(Mmc5SoundMachine, ThePcmStepEntersAFamicomsOutputAndNotAnNess) {
   // NESdev wiki, "MMC5 audio", Raw PCM; the board's term, apuMix's expansion, on a Famicom
   // alone. The mixer's level steps from 8074 to -5976 on cycle 12 and the Famicom's
-  // high-pass moves its 2179 / 16 777 216 of the step.
+  // high-pass moves its 2179 / 16 777 216 of the step. A frame holds the output 16 periods
+  // before its instant, so the step, 0.32 periods into the first, rings in frames 0 to 15
+  // and stands in frames 16 and 17 (apuSample in apu.h); the 672 cycles make 18 frames.
   const Bytes image = programImage(mmc5Header(8, 1), 16, kPcmProgram);
   Nes m(famicom(image));
   stepCycles(m, 12);
@@ -1355,22 +1357,24 @@ TEST(Mmc5SoundMachine, ThePcmStepEntersAFamicomsOutputAndNotAnNess) {
   EXPECT_EQ(boardAudioLevel(m.state().board), -14050);
   EXPECT_EQ(m.state().apu.filter.highPass, 135428627034);
   EXPECT_TRUE(m.takeFrames().empty());
-  stepCycles(m, 25);
-  EXPECT_EQ(m.takeFrames(), (Frames{-9596}));
-  stepCycles(m, 37);
-  EXPECT_EQ(m.takeFrames(), (Frames{-13968}));
+  stepCycles(m, 659);
+  EXPECT_EQ(m.takeFrames(), (Frames{0, -1, 2, -4, 8, -14, 22, -34, 50, -73, 105, -152, 225,
+                                   -359, 695, -2755, -14395, -13651}));
 
   Nes nes(NesConfig{.rom = image});
-  stepCycles(nes, 75);
+  stepCycles(nes, 672);
   EXPECT_EQ(boardAudioLevel(nes.state().board), -14050);  // the board holds its level
-  EXPECT_EQ(nes.takeFrames(), (Frames{0, 0}));
+  EXPECT_EQ(nes.takeFrames(), Frames(18, 0));
   EXPECT_EQ(nes.state().apu.filter, ApuFilter{});
 }
 
 TEST(Mmc5SoundMachine, APulseSoundsOnAFamicomAndNotOnAnNes) {
   // NESdev wiki, "APU Pulse", Sequencer operation; "MMC5 audio", the lead. The timer reloads
   // 511 on cycle 20 and reaches 0 on 531; cycle 30's write sets the step to 0; cycle 532
-  // steps to 1, and every 512 cycles after it one more.
+  // steps to 1, and every 512 cycles after it one more. A frame holds the output 16
+  // periods before its instant (apuSample in apu.h), so frames 0 to 13, more than 16
+  // periods ahead of the step on cycle 532, are 0, frames 14 to 28 ring ahead of it and
+  // frame 30, whose instant falls in cycle 1155, holds the output at cycle 559.
   const Bytes image = programImage(mmc5Header(8, 1), 16, kPulseProgram);
   Nes m(famicom(image));
   const auto pulse = [&]() -> const Mmc5Pulse& { return mmc5Of(m.state().board).pulse[0]; };
@@ -1383,12 +1387,12 @@ TEST(Mmc5SoundMachine, APulseSoundsOnAFamicomAndNotOnAnNes) {
   m.step();
   EXPECT_EQ(pulse().step, 1);
   EXPECT_EQ(boardAudioLevel(m.state().board), -4895);
-  stepCycles(m, 27);  // through cycle 559
+  stepCycles(m, 2047);  // through 2579
   const Frames frames = m.takeFrames();
-  ASSERT_EQ(frames.size(), 15u);
+  ASSERT_EQ(frames.size(), 69u);
   for (std::size_t i = 0; i < 14; ++i) EXPECT_EQ(frames[i], 0) << i;
-  EXPECT_EQ(frames[14], -3697);
-  stepCycles(m, 2020);  // through 2579
+  EXPECT_EQ(Frames(frames.begin() + 14, frames.begin() + 31),
+            (Frames{0, 0, 1, -2, 3, -6, 9, -14, 21, -31, 45, -64, 96, -152, 292, -1188, -5109}));
   EXPECT_EQ(pulse().step, 4);
   EXPECT_EQ(boardAudioLevel(m.state().board), -4895);
   m.step();
@@ -1401,9 +1405,9 @@ TEST(Mmc5SoundMachine, APulseSoundsOnAFamicomAndNotOnAnNes) {
   EXPECT_EQ(boardAudioLevel(m.state().board), -4895);
 
   Nes nes(NesConfig{.rom = image});
-  stepCycles(nes, 560);
+  stepCycles(nes, 1157);
   EXPECT_EQ(boardAudioLevel(nes.state().board), -4895);
-  EXPECT_EQ(nes.takeFrames(), Frames(15, 0));
+  EXPECT_EQ(nes.takeFrames(), Frames(31, 0));
   EXPECT_EQ(nes.state().apu.filter, ApuFilter{});
 }
 

@@ -1517,7 +1517,10 @@ TEST(Vrc6Machine, TheInterruptReachesTheCpuOnMapper26) {
 
 // The VRC6's level on a Famicom passes through the console's one high-pass, from the cycle of the
 // write that enables the pulse; on an NES the board is never asked ("VRC6 audio", Pulse Control,
-// Freq High, Output; "APU Mixer", the Famicom's stage; "Cartridge connector", Comparison).
+// Freq High, Output; "APU Mixer", the Famicom's stage; "Cartridge connector", Comparison). A
+// frame holds the output 16 periods before its instant (apuSample in apu.h), so the step on
+// cycle 19, 0.48 periods into the first, rings ahead of its edge in frames 0 to 15, and
+// frames 16 and 17 hold S(0.52) and S(1.52) of it; the 672 cycles make 18 frames.
 TEST(Vrc6Machine, APulsesLevelEntersAFamicomsOutputAndNotAnNess) {
   ASSERT_EQ(kPulseStepProgram.size(), 13u);
   Nes m(famicom(pulseStepImage()));
@@ -1533,15 +1536,14 @@ TEST(Vrc6Machine, APulsesLevelEntersAFamicomsOutputAndNotAnNess) {
   EXPECT_EQ(boardAudioLevel(m.state().board), kFullPulse);
   EXPECT_EQ(m.state().apu.filter.highPass, 135448586674);
   EXPECT_TRUE(m.takeFrames().empty());
-  stepCycles(m, 19);  // through 38
-  EXPECT_EQ(m.takeFrames(), (Frames{-2570}));
-  stepCycles(m, 37);  // through 75
-  EXPECT_EQ(m.takeFrames(), (Frames{-4865}));
+  stepCycles(m, 653);  // through 672
+  EXPECT_EQ(m.takeFrames(), (Frames{0, 0, 0, -1, 1, -1, 2, -3, 5, -7, 9, -14, 21, -36, 79, -369,
+                                   -4617, -4897}));
 
   Nes nes(NesConfig{.rom = pulseStepImage()});
-  stepCycles(nes, 75);
+  stepCycles(nes, 672);
   EXPECT_EQ(boardAudioLevel(nes.state().board), kFullPulse);
-  EXPECT_EQ(nes.takeFrames(), (Frames{0, 0}));
+  EXPECT_EQ(nes.takeFrames(), Frames(18, 0));
   EXPECT_EQ(nes.state().apu.filter, ApuFilter{});
 }
 

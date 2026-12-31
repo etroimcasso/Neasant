@@ -171,7 +171,8 @@ TEST(ConsoleConfig, AFamicomIsBuiltFromTheFieldAndStandsOutsideTheState) {
 
 // The two consoles run the same machine and differ in the output stage and the PPU's
 // warm-up alone: after a step of the DMC's level, the states differ only in the stage's
-// levels, the decimator's sum and the warm-up window, the program writing no PPU port. A
+// levels, the steps the conversion to samples holds and the warm-up window, the program
+// writing no PPU port. A
 // state taken on a Famicom is accepted by an NES of the same cartridge, which stays an
 // NES.
 TEST(ConsoleConfig, TheConsoleChangesTheOutputStageAndTheWarmUpAndNothingElse) {
@@ -292,17 +293,28 @@ TEST(ConsoleMix, ANegativeTermReachesASamplesLeast) {
   EXPECT_EQ(apuMix(powerOn, 32767), 32767);
 }
 
-// A term of -700 from rest through the Famicom's one high-pass: the answers are -700 on
-// cycles 1-5, -699 on 6-16, -698 on 17-27 and -697 on 28-38, a sum of -26 534 over the
-// first sample's 38 cycles, -698; the NES's stage answers -389 to the same term, its
-// low-pass lagging the step.
+// A term of -700 from rest through the Famicom's one high-pass, a step at call 1 that the
+// high-pass takes away a 7699-cycle time constant at a time: the first sample, at call
+// 38, stands 15 periods ahead of it and is 0; the 16th, at call 597, holds the step's
+// midpoint, S(0) of it, within −380 and −300, and the 17th, a period on, S(1), within −800
+// and −700. The low-pass stands still.
 TEST(ConsoleMix, TheTermIsMixedIntoASampleUnderTheFamicomsStage) {
   ApuState state = levels(0, 0, 0, 0, 0);
   constexpr ApuInputs kTerm{.audioRate = 48000, .expansion = -700, .console = Console::Famicom};
-  for (int call = 1; call <= 37; ++call) {
-    EXPECT_FALSE(apuDecimate(state, kTerm)) << "call " << call;
+  std::vector<long> calls;
+  std::vector<std::int16_t> samples;
+  for (long call = 1; call <= 634; ++call) {
+    if (const std::optional<std::int16_t> sample = apuDecimate(state, kTerm)) {
+      calls.push_back(call);
+      samples.push_back(*sample);
+    }
   }
-  EXPECT_EQ(apuDecimate(state, kTerm), std::optional<std::int16_t>(-698));
+  ASSERT_EQ(samples.size(), 17u);
+  EXPECT_EQ(calls[0], 38);
+  EXPECT_EQ(samples[0], 0);
+  EXPECT_EQ(calls[15], 597);
+  EXPECT_EQ(samples[15], -350);
+  EXPECT_EQ(samples[16], -758);
   EXPECT_EQ(state.filter.lowPass, 0);
 }
 
@@ -419,25 +431,32 @@ TEST(FamicomMachine, AnIdleMachineIsSilentFromPowerOn) {
   EXPECT_EQ(boardAudioLevel(machine.state().board), 0);
 }
 
-// The DMC's write in cycle 12 is a step of 14 251 through the one high-pass: the first
-// frame, cycles 0 to 37, is 26 cycles of the step less its rounded levels, 369 877 / 38,
-// 9733; the second, 37 cycles, 524 215 / 37, 14 167. An NES queues 4366 and 12 342 for
-// the same cycles, its low-pass rounding the step.
+// The DMC's write in cycle 12 is a step of 14 251 through the one high-pass, 0.32 periods
+// into the first, and frame i holds the output at i − 15 periods from power-on: frames 0
+// and 1 stand 15 periods ahead of it, within 3 of 0; frame 15 is S(−0.32) of it, within
+// 2550 and 3050, and frames 16 and 17 S(0.68) and S(1.68), within 14 200 and 15 000 and
+// 13 500 and 14 300. An NES queues frames whose edge its low-pass has rounded for the same
+// program.
 TEST(FamicomMachine, AStepPassesThroughTheOneFilter) {
   const Bytes image = levelImage();
   Nes machine(famicom(image));
   stepCycles(machine, 37);
   EXPECT_TRUE(machine.takeFrames().empty());
-  machine.step();
-  EXPECT_EQ(machine.takeFrames(), (Frames{9733}));
-  stepCycles(machine, 37);
-  EXPECT_EQ(machine.takeFrames(), (Frames{14167}));
-  EXPECT_TRUE(machine.takeFrames().empty());
+  stepCycles(machine, 663);
+  const Frames frames = machine.takeFrames();
+  ASSERT_EQ(frames.size(), 18u);
+  EXPECT_GE(frames[0], -3);
+  EXPECT_LE(frames[0], 3);
+  EXPECT_GE(frames[1], -3);
+  EXPECT_LE(frames[1], 3);
+  EXPECT_EQ(frames[15], 2795);
+  EXPECT_EQ(frames[16], 14601);
+  EXPECT_EQ(frames[17], 13846);
 }
 
 // The stage is in the state value: 988 cycles after the step the high-pass holds 8074 and
 // 1716 of the 14 251, and a Famicom restored from the snapshot makes the frames that
-// follow it.
+// follow it. The first two frames stand ahead of the step, within 3 of 0.
 TEST(FamicomMachine, ASnapshotCarriesTheStage) {
   const Bytes image = levelImage();
   Nes machine(famicom(image));
@@ -447,8 +466,10 @@ TEST(FamicomMachine, ASnapshotCarriesTheStage) {
   EXPECT_EQ(highPassLevel(snapshot.apu.filter), 9790);
   const Frames opening = machine.takeFrames();
   ASSERT_EQ(opening.size(), 26u);
-  EXPECT_EQ(opening[0], 9733);
-  EXPECT_EQ(opening[1], 14167);
+  EXPECT_GE(opening[0], -3);
+  EXPECT_LE(opening[0], 3);
+  EXPECT_GE(opening[1], -3);
+  EXPECT_LE(opening[1], 3);
 
   Nes restored(famicom(image));
   restored.restore(snapshot);

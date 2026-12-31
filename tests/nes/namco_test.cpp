@@ -568,7 +568,8 @@ TEST(Namco163Board, BoardForAcceptsEveryShapeWithTheChipRamCarried) {
   EXPECT_EQ(cartridgeOf(namcoHeader(0, 2, 1)).prgRamBytes, 8192u);
 }
 
-// "INES Mapper 019", Banks, Registers, Write Protect; Phase 6 plan Z9.
+// "INES Mapper 019", Banks, Registers, Write Protect; every register 0 at power-on, a value
+// the page does not state.
 TEST(Namco163Board, PowerOnMapsBankZeroEverywhereWithTheRamReadOnly) {
   const Namco163 zero{};
   for (const std::uint8_t bank : zero.chrBanks) EXPECT_EQ(bank, 0);
@@ -1236,7 +1237,8 @@ TEST(Namco108Board, BoardForAcceptsEveryShape) {
   EXPECT_EQ(cartridge.mirroring, Mirroring::Vertical);
 }
 
-// "INES Mapper 206", the lead; "MMC3", Banks, PRG Banks and CHR Banks' tables; Phase 6 plan Z9.
+// "INES Mapper 206", the lead; "MMC3", Banks, PRG Banks and CHR Banks' tables; every register
+// 0 at power-on, a value the pages do not state.
 TEST(Namco108Board, PowerOnMapsBankZeroUnderTheTwoFixedBanks) {
   const Namco108 zero{};
   EXPECT_EQ(zero.bankSelect, 0);
@@ -1973,7 +1975,10 @@ TEST(Namco163Sound, TheLevelIsScaledByTheSubmappersBand) {
 }
 
 // "Namco 163 audio", Channel Update, Frequency, Mixing; "APU Mixer", the Famicom's stage;
-// "Cartridge connector", Comparison.
+// "Cartridge connector", Comparison. A frame holds the output 16 periods before its instant
+// (apuSample in apu.h): frame 0 stands more than 16 periods ahead of the square's rise on
+// cycle 60 and is 0; the rise and the fall on cycle 510, twelve periods apart, ring and
+// stand in frames 1 to 30, through cycle 1157.
 TEST(Namco163Machine, ASquaresLevelEntersAFamicomsOutputAndNotAnNess) {
   ASSERT_EQ(kSquareProgram.size(), 43u);
   Nes m(famicom(squareImage()));
@@ -1996,32 +2001,25 @@ TEST(Namco163Machine, ASquaresLevelEntersAFamicomsOutputAndNotAnNess) {
   EXPECT_EQ(chipByte(0x7B), 0x20);
   EXPECT_EQ(boardAudioLevel(m.state().board), 14385);
   EXPECT_EQ(m.state().apu.filter.highPass, 135490586899);
-  stepCycles(m, 15);  // 75
-  EXPECT_EQ(m.takeFrames(), (Frames{6213}));
-  stepCycles(m, 37);  // 112
-  EXPECT_EQ(m.takeFrames(), (Frames{14319}));
-  stepCycles(m, 397);  // 509
+  stepCycles(m, 449);  // 509
   EXPECT_EQ(boardAudioLevel(m.state().board), 14385);
   EXPECT_EQ(chipByte(0x7D), 1);
   EXPECT_EQ(chipByte(0x7B), 0xF0);
-  const Frames falling = m.takeFrames();
-  ASSERT_EQ(falling.size(), 10u);
-  EXPECT_LT(falling.front(), 14319);
-  EXPECT_GT(falling.back(), 13568);
-  for (std::size_t i = 1; i < falling.size(); ++i) EXPECT_LT(falling[i], falling[i - 1]) << i;
   stepCycles(m, 1);  // 510
   EXPECT_EQ(boardAudioLevel(m.state().board), -16440);
   EXPECT_EQ(chipByte(0x7D), 2);
   EXPECT_EQ(chipByte(0x7B), 0);
-  stepCycles(m, 13);  // 523
-  EXPECT_EQ(m.takeFrames(), (Frames{2230}));
-  stepCycles(m, 37);  // 560
-  EXPECT_EQ(m.takeFrames(), (Frames{-17182}));
+  stepCycles(m, 647);  // 1157
+  EXPECT_EQ(m.takeFrames(),
+            (Frames{0,     0,     0,     0,     1,     -2,    3,      -6,     9,     -15,
+                    22,    -32,   44,    -57,   52,    241,   12616,  14722,  13985, 14311,
+                    13941, 14149, 13788, 14069, 13555, 14092, 13184,  14116,  -11878, -18495}));
 
   Nes nes(NesConfig{.rom = squareImage()});
   stepCycles(nes, 560);
   EXPECT_EQ(boardAudioLevel(nes.state().board), -16440);
-  EXPECT_EQ(nes.takeFrames(), Frames(15, 0));
+  stepCycles(nes, 597);
+  EXPECT_EQ(nes.takeFrames(), Frames(31, 0));
   EXPECT_EQ(nes.state().apu.filter, ApuFilter{});
 }
 
@@ -2198,7 +2196,8 @@ TEST(Namco175Board, BoardForAcceptsEveryShape) {
   EXPECT_EQ(row.prgRamBytes, 2048u);
 }
 
-// "INES Mapper 210", Banks, Registers, PRG Select 1; Phase 6 plan Z9.
+// "INES Mapper 210", Banks, Registers, PRG Select 1; every register 0 at power-on, a value
+// the page does not state.
 TEST(Namco175Board, PowerOnMapsBankZeroUnderTheFixedLastWithTheWindowClosed) {
   const Namco175 zero{};
   for (const std::uint8_t bank : zero.chrBanks) EXPECT_EQ(bank, 0);

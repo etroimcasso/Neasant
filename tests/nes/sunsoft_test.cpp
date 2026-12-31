@@ -2035,7 +2035,10 @@ TEST(Fme7Sound, TheBoardIsAValueWithItsSound) {
 // ---- SunsoftMachine, the sound ----
 
 // The 5B's level on a Famicom passes through the console's one high-pass, as the DMC's level
-// does; on an NES the board is never asked ("Cartridge connector", Comparison).
+// does; on an NES the board is never asked ("Cartridge connector", Comparison). A frame
+// holds the output 16 periods before its instant (apuSample in apu.h), so the step on
+// cycle 31, 0.83 periods into the first, rings ahead of its edge in frames 0 to 15, and
+// frames 16 and 17 hold S(0.17) and S(1.17) of it; the 672 cycles make 18 frames.
 TEST(SunsoftMachine, TheFiveBsLevelEntersAFamicomsOutputAndNotAnNess) {
   ASSERT_EQ(kStepProgram.size(), 23u);
   const Bytes image = programImage(sunsoftHeader(69, 16, 16, true), 32, kStepProgram);
@@ -2050,21 +2053,24 @@ TEST(SunsoftMachine, TheFiveBsLevelEntersAFamicomsOutputAndNotAnNess) {
   EXPECT_EQ(boardAudioLevel(m.state().board), 10922);
   EXPECT_EQ(m.state().apu.filter.highPass, 135483041022);
   EXPECT_TRUE(m.takeFrames().empty());
-  stepCycles(m, 7);  // through 38
-  EXPECT_EQ(m.takeFrames(), (Frames{2298}));
-  stepCycles(m, 37);  // through 75
-  EXPECT_EQ(m.takeFrames(), (Frames{10883}));
+  stepCycles(m, 641);  // through 672
+  EXPECT_EQ(m.takeFrames(), (Frames{0, 0, 1, -2, 5, -9, 15, -24, 37, -56, 81, -117, 169, -250, 394,
+                                   -728, 7539, 11642}));
 
   Nes nes(NesConfig{.rom = image});
   stepCycles(nes, 75);
   EXPECT_EQ(boardAudioLevel(nes.state().board), 10922);
   EXPECT_EQ(fme7Of(nes.state().board).audioDivider, 11);
-  EXPECT_EQ(nes.takeFrames(), (Frames{0, 0}));
+  stepCycles(nes, 597);
+  EXPECT_EQ(nes.takeFrames(), Frames(18, 0));
   EXPECT_EQ(nes.state().apu.filter, ApuFilter{});
 }
 
 // "Sunsoft 5B audio", Tone: the tone flips on every sixteenth cycle from power-on, 16, 32, 48,
-// 64, whatever the registers.
+// 64, whatever the registers. Sounding from cycle 31, the tone is a 32-cycle wave, 55 930 Hz,
+// beyond the band (apuSample in apu.h): the frames take its half level, 5461, as a step on
+// cycle 31 through the console's high-pass, ringing ahead of its edge in frames 0 to 15,
+// frame 16 at its midpoint; the 671 cycles make 17 frames.
 TEST(SunsoftMachine, AToneSoundsOnAFamicomAtTheChipsClock) {
   const Bytes image = programImage(sunsoftHeader(69, 16, 16, true), 32, kToneProgram);
   Nes m(famicom(image));
@@ -2076,9 +2082,7 @@ TEST(SunsoftMachine, AToneSoundsOnAFamicomAtTheChipsClock) {
   stepCycles(m, 1);  // 32
   EXPECT_FALSE(fme7Of(m.state().board).toneOutputs[0]);
   EXPECT_EQ(boardAudioLevel(m.state().board), 0);
-  stepCycles(m, 6);  // through 38
-  EXPECT_EQ(m.takeFrames(), (Frames{287}));
-  stepCycles(m, 9);  // through 47
+  stepCycles(m, 15);  // through 47
   EXPECT_EQ(boardAudioLevel(m.state().board), 0);
   stepCycles(m, 1);  // 48
   EXPECT_EQ(boardAudioLevel(m.state().board), 10922);
@@ -2087,9 +2091,11 @@ TEST(SunsoftMachine, AToneSoundsOnAFamicomAtTheChipsClock) {
   stepCycles(m, 1);  // 64
   EXPECT_EQ(boardAudioLevel(m.state().board), 0);
   stepCycles(m, 11);  // through 75
-  EXPECT_EQ(m.takeFrames(), (Frames{4709}));
   EXPECT_EQ(fme7Of(m.state().board).audioDivider, 11);
   EXPECT_EQ(fme7Of(m.state().board).toneCounters[0], 0);
+  stepCycles(m, 596);  // through 671
+  EXPECT_EQ(m.takeFrames(), (Frames{0, 0, 0, -2, 3, -6, 11, -17, 27, -40, 59, -84, 122, -180, 284,
+                                   -533, 2733}));
 }
 
 // The frames depend on the cycles run and not on how the runs are cut or when they are

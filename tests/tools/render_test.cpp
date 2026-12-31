@@ -190,8 +190,9 @@ TEST(NesRender, ZeroSamplesProduceABareHeader) {
 }
 
 // The run is the same from the same image and budget, so its file is too. The file's
-// samples range from -2689, a low half of the beep's wave once the output stage has
-// centred it, to 4731, the wave's first high half before it has (apuFilter in apu.h).
+// least sample is in a low half of the beep's wave once the output stage has centred it,
+// within −3100 and −2750, and its greatest in the wave's first high half before it has,
+// within 4700 and 4900 (apuFilter and apuSample in apu.h).
 TEST(NesRender, SameImageAndBudgetProduceIdenticalBytes) {
   const Bytes image = beepImage();
   const Bytes first = writeWav(render(image, 4800, 48000), 48000);
@@ -201,25 +202,29 @@ TEST(NesRender, SameImageAndBudgetProduceIdenticalBytes) {
 
   const Frames samples = samplesOf(first);
   ASSERT_FALSE(samples.empty());
-  EXPECT_EQ(*std::min_element(samples.begin(), samples.end()), -2689);
-  EXPECT_EQ(*std::max_element(samples.begin(), samples.end()), 4731);
+  EXPECT_EQ(*std::min_element(samples.begin(), samples.end()), -2753);
+  EXPECT_EQ(*std::max_element(samples.begin(), samples.end()), 4784);
 }
 
 // The write to $4003 lands in cycle 36 and returns the sequencer to its first step, low
 // at this duty; the timer, reloaded with $06F at cycle 30's tick, steps the sequencer 224
 // cycles later, so the waveform rises at cycles 254 + 1792 k. The output opens at 0, so
 // the first rise starts from 0 and crosses nothing; the wave first rises through 0 at its
-// second, cycle 2046, which falls late in sample 54: sample 55 is the first at or above 0.
-// The second's last rise, cycle 1 788 670, falls in sample 47 970, which the low-pass's
-// climb leaves below 0, so it reads at 47 971: 998 rises. A sample at 48 000 Hz takes
-// 39375 / 1056 CPU cycles.
+// second, cycle 2046, and a sample holds the output 16 periods before its instant, so
+// that rise reaches the samples at cycle 2642, late in sample 70: the first at or above 0
+// lies within 70 and 72. The second's last rise, cycle 1 788 670, reaches them 16 periods
+// on likewise, the last within 47 986 and 47 988: 998 rises of the wave, the band limit's
+// ripple of about 430 on the plateaus near ±2450 crossing no 0. Ahead of the wave's first
+// edge from rest the samples ring about 0, alternating in sign, and make seven rises of
+// their own, at samples 10 to 22. The delay moves both ends of the wave alike, so the
+// period stands. A sample at 48 000 Hz takes 39375 / 1056 CPU cycles.
 TEST(NesRender, AnAuthoredBeepHasThePeriodItsRegistersSet) {
   const Frames samples = samplesOf(writeWav(render(beepImage(), 48000, 48000), 48000));
   ASSERT_EQ(samples.size(), 48000u);
   const std::int16_t least = *std::min_element(samples.begin(), samples.end());
   const std::int16_t greatest = *std::max_element(samples.begin(), samples.end());
-  EXPECT_EQ(least, -2689);
-  EXPECT_EQ(greatest, 4731);
+  EXPECT_EQ(least, -2753);
+  EXPECT_EQ(greatest, 4784);
 
   // A rise is an index whose sample is at or above 0 and whose predecessor is below it.
   std::vector<std::int64_t> rises;
@@ -228,15 +233,19 @@ TEST(NesRender, AnAuthoredBeepHasThePeriodItsRegistersSet) {
       rises.push_back(static_cast<std::int64_t>(i));
     }
   }
-  ASSERT_EQ(rises.size(), 998u);
-  EXPECT_EQ(rises.front(), 55);
-  EXPECT_EQ(rises.back(), 47971);
+  ASSERT_EQ(rises.size(), 1005u);
+  EXPECT_EQ(std::vector<std::int64_t>(rises.begin(), rises.begin() + 7),
+            (std::vector<std::int64_t>{10, 12, 14, 16, 18, 20, 22}));
+  const std::vector<std::int64_t> wave(rises.begin() + 7, rises.end());
+  ASSERT_EQ(wave.size(), 998u);
+  EXPECT_EQ(wave.front(), 70);
+  EXPECT_EQ(wave.back(), 47986);
 
   // The distance in samples times the cycles a sample takes, over the waves, rounded to
   // the nearest cycle: 16 * ($06F + 1).
-  const std::int64_t waves = static_cast<std::int64_t>(rises.size()) - 1;
-  const std::int64_t first = rises.front();
-  const std::int64_t last = rises.back();
+  const std::int64_t waves = static_cast<std::int64_t>(wave.size()) - 1;
+  const std::int64_t first = wave.front();
+  const std::int64_t last = wave.back();
   EXPECT_EQ((2 * (last - first) * 39375 + 1056 * waves) / (2 * 1056 * waves), 1792);
 }
 

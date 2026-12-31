@@ -101,10 +101,10 @@ struct NesConfig {
   // instr_test-v5 expects LXA #imm to leave its operand in A and X, which only $FF gives
   // (its 03-immediate source: the checksum for ATX #n is TAX's).
   std::uint8_t unstableConstant = 0xFF;
-  // The rate the console's output is decimated to, in samples a second; 0 produces no
-  // samples. Each sample is the mean of the output over the CPU cycles it spans, and the
-  // samples come at exactly this rate against the master clock (apuDecimate in apu.h);
-  // takeFrames() drains them.
+  // The rate the console's output is converted to, in samples a second; 0 produces no
+  // samples. Each sample is the output band-limited to half this rate, 16 samples behind
+  // the machine, and the samples come at exactly this rate against the master clock
+  // (apuSample in apu.h); takeFrames() drains them.
   std::uint32_t audioRate = 48000;
   // The pattern every RAM is filled with at power-on, repeated from its start; empty
   // fills with $00. The hardware leaves RAM unreliable at power-on (NESdev wiki, "CPU
@@ -461,8 +461,9 @@ class Nes {
   // The frames the APU has produced since the last drain, oldest first, leaving none
   // queued. One frame is one sample of the console's one output: the mixer's level
   // through the console's output filters, resting at 0 and within -32 768 and 32 767,
-  // averaged down to the config's audioRate (apuMix, apuFilter and apuDecimate in
-  // apu.h), 798 or 799 of them in the 357 368 master cycles of one picture at 48 000 Hz.
+  // band-limited to half the config's audioRate and 16 frames behind the machine (apuMix,
+  // apuFilter and apuSample in apu.h), 798 or 799 of them in the 357 368 master cycles of
+  // one picture at 48 000 Hz.
   // A machine queues frames as its cycles run, so a caller drains periodically to bound
   // the queue. Frames are output, not state: a snapshot does not carry them, and
   // restore() and reset() discard any that are pending. A machine built with an

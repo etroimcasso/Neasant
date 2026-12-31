@@ -17,7 +17,7 @@ counter, its NMI output, its background, its sprites and its picture, both layer
 backdrop with rendering enabled ([the PPU page](ppu.md#the-picture)). The APU is built whole: its
 frame counter, its five channels with the DMC fetching its samples through the DMA unit, both
 interrupts on the CPU's IRQ line, its mixer and the console's output filters, whose output is
-averaged down to the frames a host drains ([The APU](#the-apu)). PAL and Dendy are named by `Region`
+converted to the frames a host drains ([The APU](#the-apu)). PAL and Dendy are named by `Region`
 and refused at construction, so every machine is NTSC.
 
 The status table in the [README](../README.md) is the component's status row. The CPU core the
@@ -143,10 +143,10 @@ struct NesConfig {
   // instr_test-v5 expects LXA #imm to leave its operand in A and X, which only $FF gives
   // (its 03-immediate source: the checksum for ATX #n is TAX's).
   std::uint8_t unstableConstant = 0xFF;
-  // The rate the console's output is decimated to, in samples a second; 0 produces no
-  // samples. Each sample is the mean of the output over the CPU cycles it spans, and the
-  // samples come at exactly this rate against the master clock (apuDecimate in apu.h);
-  // takeFrames() drains them.
+  // The rate the console's output is converted to, in samples a second; 0 produces no
+  // samples. Each sample is the output band-limited to half this rate, 16 samples behind
+  // the machine, and the samples come at exactly this rate against the master clock
+  // (apuSample in apu.h); takeFrames() drains them.
   std::uint32_t audioRate = 48000;
   // The pattern every RAM is filled with at power-on, repeated from its start; empty
   // fills with $00. The hardware leaves RAM unreliable at power-on (NESdev wiki, "CPU
@@ -193,8 +193,8 @@ struct NesConfig {
   ([the CPU page](6502-cpu.md#the-unofficial-opcodes)).
 - `audioRate` is the rate the APU's output is decimated to, in samples a second, 0 for no
   samples. The CPU clock, 236 250 000 / 132 Hz, is the most: 1 789 772 is accepted and 1 789 773
-  refused (NESdev wiki, "CPU", Frequencies). Each sample is the mean of the console's output over
-  the CPU cycles it spans, 37 or 38 at the default ([the APU page](apu.md#the-decimator)).
+  refused (NESdev wiki, "CPU", Frequencies). Each sample is the console's output band-limited to
+  half the rate, 16 samples behind the machine ([the APU page](apu.md#the-decimator)).
 - `ramSeed` is the pattern every RAM is filled with at power-on, repeated from its start, empty
   for all `$00`; the hardware leaves RAM unreliable (NESdev wiki, "CPU power up state", RAM
   contents; "PPU power up state").

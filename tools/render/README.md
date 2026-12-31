@@ -34,8 +34,9 @@ nes_render game.nes --seconds 30 -o game.wav
 
 The output is a canonical PCM WAV, 16-bit signed, one channel: the machine's frames written
 sample for sample, with no resampling, dither or gain. Each sample is the console's output,
-the mixer's level through the NES's output filters, averaged over the CPU cycles it spans
-([the APU's output](../../docs/apu.md#the-output)). The output rests at 0: a file opens at 0,
+the mixer's level through the NES's output filters, band-limited to half the rate and 16
+samples behind the machine ([the APU's output](../../docs/apu.md#the-output)). The output
+rests at 0: a file opens at 0,
 and a level that stands is taken away within 20 ms.
 
 The command exits 0 with the file written. It exits 1, saying which on stderr, when the

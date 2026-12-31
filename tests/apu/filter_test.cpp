@@ -215,7 +215,11 @@ TEST(FilterMachine, AnIdleMachineIsSilentFromPowerOn) {
 }
 
 // The two filters are in the state value: a machine restored from a snapshot taken while
-// a step is fading makes the frames that follow it.
+// a step is fading makes the frames that follow it. The frames stand 16 periods behind
+// the machine, so the first two stand ahead of the step in cycle 12, within 3 of 0; the
+// first frame after the snapshot, frame 26, is inside the step's window, and the last,
+// frame 159, follows the stage's decay: its instant falls in cycle 5965, and the stage
+// answers 2639 in cycle 5369, 16 periods before.
 TEST(FilterMachine, ASnapshotCarriesTheStage) {
   const Bytes image = levelImage();
   Nes machine(NesConfig{.rom = image});
@@ -225,8 +229,10 @@ TEST(FilterMachine, ASnapshotCarriesTheStage) {
   EXPECT_EQ(snapshot.apu.filter.lowPass, 176086889384);
   const Frames opening = machine.takeFrames();
   ASSERT_EQ(opening.size(), 26u);
-  EXPECT_EQ(opening[0], 4366);
-  EXPECT_EQ(opening[1], 12342);
+  EXPECT_GE(opening[0], -3);
+  EXPECT_LE(opening[0], 3);
+  EXPECT_GE(opening[1], -3);
+  EXPECT_LE(opening[1], 3);
 
   Nes restored(NesConfig{.rom = image});
   restored.restore(snapshot);
@@ -234,8 +240,8 @@ TEST(FilterMachine, ASnapshotCarriesTheStage) {
   stepCycles(restored, 5000);
   const Frames following = machine.takeFrames();
   ASSERT_EQ(following.size(), 134u);
-  EXPECT_EQ(following.front(), 10532);
-  EXPECT_EQ(following.back(), 2198);
+  EXPECT_EQ(following.front(), 12638);
+  EXPECT_EQ(following.back(), 2639);
   EXPECT_EQ(restored.takeFrames(), following);
 }
 

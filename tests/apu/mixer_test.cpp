@@ -6,6 +6,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
@@ -22,9 +23,10 @@
 
 // The APU's output: the mixer driven through apu.h with each channel's level set by hand,
 // every expected level the mixer page's formula scaled by 32 767 and rounded; the
-// decimator driven a cycle at a time, every expected cycle derived from the CPU clock and
-// the rate and every mean from the output stage's answers over the cycles (apuFilter; the
-// filter's test derives those); the machine with its frames drained both ways; and
+// conversion to samples driven a cycle at a time, every expected cycle derived from the
+// CPU clock and the rate and every sample the band-limited output 16 periods behind
+// (apuSample; the conversion's test derives its shape); the machine with its frames
+// drained both ways; and
 // blargg's mixer programs booted on the machine and measured in the frames they make. A
 // cycle below is a call counted from a chip's first, or a machine cycle counted from
 // power-on, whose first seven cycles are the reset sequence; a picture is 357 368 master
@@ -137,7 +139,8 @@ struct FrameMeasure {
 
 // `first` is the index of the picture's first frame counted from power-on: frame i ends at
 // CPU cycle (39375 (i + 1) + 1055) / 1056, the fraction dropped (apuDecimate at
-// 48 000 Hz).
+// 48 000 Hz). A frame holds the output 16 periods before its instant, which moves every
+// frame alike and leaves `tone`, which sums the two quarter-phases, as it is.
 FrameMeasure measure(const Frames& frames, std::int64_t first) {
   FrameMeasure result;
   result.count = static_cast<std::int64_t>(frames.size());
@@ -406,48 +409,61 @@ TEST(ApuDecimate, AtFortyEightThousandASampleSpans37Or38Cycles) {
   EXPECT_EQ(state.decimator, ApuDecimator{});
 }
 
-// A sample is the mean of the output stage's answers over the cycles it spans, the
-// fraction dropped. The DMC at 127 is 18 817 at the mixer (NESdev wiki, "APU Mixer");
-// from rest the stage answers one cycle at it and 37 at 0 with a mean of 415, the next 37
-// at it with 10 372 as its low-pass rises, and 19 more at it then 18 at 0 with 14 008.
-TEST(ApuDecimate, ASampleIsTheMeanOfTheLevelsItSpans) {
+// A sample is the output band-limited to half the rate, 16 periods behind. The DMC at 127
+// is 18 817 at the mixer (NESdev wiki, "APU Mixer"), a step from rest at call 1, which the
+// NES's low-pass turns into a rise with a time constant of 21 cycles, 0.56 periods; the
+// nth sample completes on the call 39 375 n / 1056 rounded up and holds the output 16
+// periods before. The first sample, at call 38, stands 15 periods ahead of the step,
+// within 3 of 0; the 16th, at call 597, holds the band-limited rise at its own start,
+// 0.18 of the level, within 3000 and 3600; the 17th, at call 634, the rise a period on,
+// 1 − e^(−37.3 / 21) of it, within 15 000 and 16 300; the 18th, at call 672, two periods
+// on, within 17 400 and 18 300.
+TEST(ApuDecimate, ASampleIsTheBandLimitedOutputSixteenPeriodsBehind) {
   ApuState state = levels(0, 0, 0, 0, 127);
-  EXPECT_FALSE(apuDecimate(state, kAt48000)) << "call 1";
-  state.dmc.output = 0;
-  for (long call = 2; call <= 37; ++call) {
-    EXPECT_FALSE(apuDecimate(state, kAt48000)) << "call " << call;
+  std::vector<long> calls;
+  std::vector<std::int16_t> samples;
+  for (long call = 1; call <= 700; ++call) {
+    if (const std::optional<std::int16_t> sample = apuDecimate(state, kAt48000)) {
+      calls.push_back(call);
+      samples.push_back(*sample);
+    }
   }
-  EXPECT_EQ(apuDecimate(state, kAt48000), std::optional<std::int16_t>(415)) << "call 38";
-  state.dmc.output = 127;
-  for (long call = 39; call <= 74; ++call) {
-    EXPECT_FALSE(apuDecimate(state, kAt48000)) << "call " << call;
-  }
-  EXPECT_EQ(apuDecimate(state, kAt48000), std::optional<std::int16_t>(10372)) << "call 75";
-  for (long call = 76; call <= 94; ++call) {
-    EXPECT_FALSE(apuDecimate(state, kAt48000)) << "call " << call;
-  }
-  state.dmc.output = 0;
-  for (long call = 95; call <= 111; ++call) {
-    EXPECT_FALSE(apuDecimate(state, kAt48000)) << "call " << call;
-  }
-  EXPECT_EQ(apuDecimate(state, kAt48000), std::optional<std::int16_t>(14008)) << "call 112";
+  ASSERT_EQ(samples.size(), 18u);
+  EXPECT_EQ(calls[0], 38);
+  EXPECT_EQ(calls[15], 597);
+  EXPECT_EQ(calls[16], 634);
+  EXPECT_EQ(calls[17], 672);
+  EXPECT_GE(samples[0], -3);
+  EXPECT_LE(samples[0], 3);
+  EXPECT_EQ(samples[15], 3319);
+  EXPECT_EQ(samples[16], 15812);
+  EXPECT_EQ(samples[17], 17902);
 }
 
 // At the CPU clock's 1 789 772 a cycle is 236 249 904 units of the 236 250 000 a sample
-// takes (NESdev wiki, "CPU", Frequencies), so the first sample spans two cycles and every
-// later one a single cycle, the time left over shrinking by 96 units a sample. The stage
-// answers 902 and 859 to the DMC's 18 817 then 0, a mean of 880, and 1370 to a level of
-// 11 540 after them.
-TEST(ApuDecimate, AtTheHighestRateASampleSpansTwoCyclesThenOne) {
+// takes (NESdev wiki, "CPU", Frequencies), so the first call makes no sample and every
+// later one makes one, the time left over shrinking by 96 units a sample. The samples on
+// calls 2 and 3 stand 14 and 15 periods ahead of the stage's first answer, 902, and are
+// 0; the 16th and 17th, on calls 17 and 18, meet the stage's answers to the DMC's 18 817,
+// 0 and 11 540 and its decay, and are pinned as they stand.
+TEST(ApuDecimate, AtTheHighestRateASampleIsMadeEveryCycleAfterTheFirst) {
   constexpr ApuInputs kHighest{.audioRate = 1789772, .expansion = 0};
   ApuState state = levels(0, 0, 0, 0, 127);
   EXPECT_FALSE(apuDecimate(state, kHighest));
   EXPECT_EQ(state.decimator.elapsed, 236249904u);
   state.dmc.output = 0;
-  EXPECT_EQ(apuDecimate(state, kHighest), std::optional<std::int16_t>(880));
+  EXPECT_EQ(apuDecimate(state, kHighest), std::optional<std::int16_t>(0));
   EXPECT_EQ(state.decimator.elapsed, 236249808u);
   state.dmc.output = 64;
-  EXPECT_EQ(apuDecimate(state, kHighest), std::optional<std::int16_t>(1370));
+  EXPECT_EQ(apuDecimate(state, kHighest), std::optional<std::int16_t>(0));
+  std::vector<std::int16_t> samples{0, 0};
+  for (long call = 4; call <= 34; ++call) {
+    const std::optional<std::int16_t> sample = apuDecimate(state, kHighest);
+    ASSERT_TRUE(sample) << "call " << call;
+    samples.push_back(*sample);
+  }
+  EXPECT_EQ(samples[15], 469);
+  EXPECT_EQ(samples[16], 929);
 }
 
 // A rate of 0 makes no sample and leaves the state as it is.
@@ -461,28 +477,41 @@ TEST(ApuDecimate, ARateOfZeroAnswersNothingAndLeavesTheState) {
 }
 
 // The cartridge's level is part of every cycle's level, and so of what the output stage
-// is given: its answers to -700 held from rest have a mean of -389 over the first
-// sample's 38 cycles.
+// is given: -700 held from rest is a step at call 1. The first sample, 15 periods ahead
+// of it, is 0, S(−15) of 700 being below a half; the 16th, at the step's instant, lies
+// within −150 and −30 as the NES's low-pass spreads the edge, and the 17th, a period on,
+// within −620 and −560, the low-pass's rise there.
 TEST(ApuDecimate, TheExpansionLevelIsMixedIntoEverySample) {
   ApuState state = levels(0, 0, 0, 0, 0);
   constexpr ApuInputs kWithExpansion{.audioRate = 48000, .expansion = -700};
-  for (int call = 1; call <= 37; ++call) {
-    EXPECT_FALSE(apuDecimate(state, kWithExpansion)) << "call " << call;
+  std::vector<std::int16_t> samples;
+  for (int call = 1; call <= 636; ++call) {
+    if (const std::optional<std::int16_t> sample = apuDecimate(state, kWithExpansion)) {
+      samples.push_back(*sample);
+    }
   }
-  EXPECT_EQ(apuDecimate(state, kWithExpansion), std::optional<std::int16_t>(-389));
+  ASSERT_EQ(samples.size(), 17u);
+  EXPECT_EQ(samples[0], 0);
+  EXPECT_EQ(samples[15], -124);
+  EXPECT_EQ(samples[16], -588);
 }
 
-// The decimator is the core's sampling of the chip's output and no register of the chip,
+// The conversion is the core's sampling of the chip's output and no register of the chip,
 // so the reset line leaves it where it stands: 20 cycles of 6 336 000 units each at
-// 48 000 Hz, the output stage's answers to the DMC's 18 817 summed over them.
+// 48 000 Hz with no sample made, the output stage's last answer to the DMC's 18 817, its
+// low-pass at 1 − 0.95204^20 of the high-passed level, within 11 500 and 11 900, and the
+// steps of its rise pending.
 TEST(ApuDecimate, ResetKeepsTheDecimator) {
   ApuState state = levels(0, 0, 0, 0, 127);
   for (int call = 1; call <= 20; ++call) {
     EXPECT_FALSE(apuDecimate(state, kAt48000)) << "call " << call;
   }
   EXPECT_EQ(state.decimator.elapsed, 126720000u);
-  EXPECT_EQ(state.decimator.sum, 142232);
-  EXPECT_EQ(state.decimator.count, 20u);
+  EXPECT_EQ(state.decimator.next, 0);
+  EXPECT_EQ(state.decimator.output, 0);
+  EXPECT_EQ(state.decimator.last, 11731);
+  EXPECT_TRUE(std::any_of(state.decimator.pending.begin(), state.decimator.pending.end(),
+                          [](std::int64_t slot) { return slot != 0; }));
   const ApuDecimator before = state.decimator;
   apuReset(state);
   EXPECT_EQ(state.decimator, before);
@@ -494,27 +523,35 @@ TEST(ApuDecimate, ResetKeepsTheDecimator) {
 // power-on, and 22 325 from the write in cycle 12, with the DMC's level 127 (NESdev wiki,
 // "APU DMC": $4011 loads the counter directly; "APU Mixer"). The output stage is settled
 // on the 8074 at power-on, so those twelve cycles answer 0 and the write is a step of
-// 14 251: the first frame, cycles 0 to 37, is 4366 as the low-pass rises on it, and the
-// second is 12 342.
+// 14 251, 0.32 periods into the first, smoothed by the NES's low-pass. The first frame,
+// cycles 0 to 37, appears at cycle 37; frames 0 and 1 stand 15 periods ahead of the step,
+// within 3 of 0; frames 15, 16 and 17 are S(−0.32), S(0.68) and S(1.68) of the smoothed
+// step with a sixth taken by the high-pass, within 200 and 1400, 8000 and 10 500, and
+// 12 500 and 14 300.
 TEST(MixerMachine, AWriteToTheDmcsLevelPassesAsAStep) {
   const Bytes image = imageWith(kLevelProgram);
   Nes machine(NesConfig{.rom = image});
   stepCycles(machine, 37);
   EXPECT_TRUE(machine.takeFrames().empty());
-  machine.step();
-  EXPECT_EQ(machine.takeFrames(), (Frames{4366}));
-  stepCycles(machine, 37);
-  EXPECT_EQ(machine.takeFrames(), (Frames{12342}));
-  EXPECT_TRUE(machine.takeFrames().empty());
+  stepCycles(machine, 663);
+  const Frames frames = machine.takeFrames();
+  ASSERT_EQ(frames.size(), 18u);
+  EXPECT_GE(frames[0], -3);
+  EXPECT_LE(frames[0], 3);
+  EXPECT_GE(frames[1], -3);
+  EXPECT_LE(frames[1], 3);
+  EXPECT_EQ(frames[15], 289);
+  EXPECT_EQ(frames[16], 9421);
+  EXPECT_EQ(frames[17], 13702);
 }
 
 // The output takes the level the cycle's tick leaves: the $4003 write in cycle 28 loads
-// the length counter at that cycle's tick, so pulse 1's level is 15 from cycle 28 on and
-// the first frame holds 28 cycles at 8074, which the output stage answers with 0, and
-// ten at 12 969, a step of 4895: the frame is 294, and the second, 37 cycles at 12 969, is
-// 3526. The pulse's timer, reloaded
-// with 255 at cycle 22's tick, next steps the sequencer at cycle 534 (NESdev wiki, "APU
-// Pulse"; "APU Length Counter").
+// the length counter at that cycle's tick, so pulse 1's level is 15 from cycle 28 on, a
+// step of 4895 0.75 periods into the first, smoothed by the NES's low-pass. Frames 0 and 1
+// stand 15 periods ahead of it, within 3 of 0; frames 15, 16 and 17 are S(−0.75), S(0.25)
+// and S(1.25) of it, within −300 and 0, 900 and 2200, and 4200 and 5100. The pulse's timer,
+// reloaded with 255 at cycle 22's tick, next steps the sequencer at cycle 534 (NESdev wiki,
+// "APU Pulse"; "APU Length Counter"), after frame 17's content.
 TEST(MixerMachine, TheOutputTakesTheLevelTheCyclesTickLeaves) {
   const Bytes image = imageWith(kPulseProgram);
   Nes machine(NesConfig{.rom = image});
@@ -522,10 +559,16 @@ TEST(MixerMachine, TheOutputTakesTheLevelTheCyclesTickLeaves) {
   EXPECT_EQ(machine.state().apu.pulse[0].output, 0);
   machine.step();
   EXPECT_EQ(machine.state().apu.pulse[0].output, 15);
-  stepCycles(machine, 9);
-  EXPECT_EQ(machine.takeFrames(), (Frames{294}));
-  stepCycles(machine, 37);
-  EXPECT_EQ(machine.takeFrames(), (Frames{3526}));
+  stepCycles(machine, 671);
+  const Frames frames = machine.takeFrames();
+  ASSERT_EQ(frames.size(), 18u);
+  EXPECT_GE(frames[0], -3);
+  EXPECT_LE(frames[0], 3);
+  EXPECT_GE(frames[1], -3);
+  EXPECT_LE(frames[1], 3);
+  EXPECT_EQ(frames[15], -232);
+  EXPECT_EQ(frames[16], 1699);
+  EXPECT_EQ(frames[17], 4513);
 }
 
 // A picture's 357 368 master cycles are 29 780 and two thirds CPU cycles (NESdev wiki,
@@ -582,10 +625,12 @@ TEST(MixerMachine, TwoMachinesRunDifferentlyDrainEqualFrames) {
     least = frame < least ? frame : least;
     greatest = frame > greatest ? frame : greatest;
   }
-  // The greatest frame is the tenth, the beep's first high half before the output stage
-  // has centred the wave; the least is a low half once it has.
-  EXPECT_EQ(least, -2689);
-  EXPECT_EQ(greatest, 4731);
+  // The greatest frame is in the beep's first high half before the output stage has
+  // centred the wave, its 4895 step softened by the NES's low-pass and sagging under the
+  // high-pass, within 4700 and 4900; the least is in a low half once it has, within −3100
+  // and −2750.
+  EXPECT_EQ(least, -2753);
+  EXPECT_EQ(greatest, 4784);
 
   Nes c(NesConfig{.rom = image});
   c.restore(*afterFirst);
@@ -648,8 +693,10 @@ TEST(MixerMachine, ACopiedMachineCarriesTheFramesPending) {
 }
 
 // The measure on a beep alone: a square wave of step 4895 which the output stage centres
-// and lets sag between its edges, less the samples that span an edge, two in every 48 or
-// so, which blend its two levels.
+// and lets sag between its edges, its harmonics passed to the 19th whole by the band
+// limit, so the whole root lies within 2330 and 2420; the sag lifts each half's start
+// above the step's half, and with every sample on one side of an edge the tone lies
+// within 5050 and 5200.
 TEST(MixerMachine, TheMeasureReadsAnAuthoredBeepsStepAndLevel) {
   const Bytes image = imageWith(kBeepProgram);
   Nes machine(NesConfig{.rom = image});
@@ -662,8 +709,8 @@ TEST(MixerMachine, TheMeasureReadsAnAuthoredBeepsStepAndLevel) {
     first += static_cast<std::int64_t>(frames.size());
     if (picture > 0) totals.add(measured);
   }
-  EXPECT_EQ(wholeRoot(totals.energy / totals.count), 2370);
-  EXPECT_EQ(totals.tone / totals.pictures, 4951);
+  EXPECT_EQ(wholeRoot(totals.energy / totals.count), 2380);
+  EXPECT_EQ(totals.tone / totals.pictures, 5123);
 }
 
 // ---- The programs ----
@@ -672,26 +719,26 @@ TEST(MixerMachine, TheMeasureReadsAnAuthoredBeepsStepAndLevel) {
 // noise test, there should be near silence between the beeps." square.s plays both pulses
 // at every total against the DMC, which cancels them.
 TEST(ApuMixer, Square) {
-  expectHeard("apu_mixer/square.nes", {{219, 236}, {928, 945}, 970, 22, 10});
+  expectHeard("apu_mixer/square.nes", {{219, 236}, {928, 945}, 970, 23, 9});
 }
 
 // apu_mixer's readme: "near silence between the beeps". triangle.s plays the triangle over
 // its range of levels against the DMC, which cancels it.
 TEST(ApuMixer, Triangle) {
-  expectHeard("apu_mixer/triangle.nes", {{219, 236}, {565, 583}, 606, 15, 7});
+  expectHeard("apu_mixer/triangle.nes", {{219, 236}, {566, 583}, 606, 16, 7});
 }
 
 // apu_mixer's readme: "For the noise test, noise will fade in and out. There shouldn't be
 // any noticeable tone". noise.s plays the noise at each volume, its level toggled against
 // the DMC.
 TEST(ApuMixer, Noise) {
-  expectHeard("apu_mixer/noise.nes", {{221, 238}, {1119, 1136}, 1159, 130, 13});
+  expectHeard("apu_mixer/noise.nes", {{221, 238}, {1119, 1136}, 1159, 137, 13});
 }
 
 // apu_mixer's readme: "near silence between the beeps". dmc.s plays pulse 1 at volume 15
 // against pairs of DMC levels over its range, which cancel it.
 TEST(ApuMixer, Dmc) {
-  expectHeard("apu_mixer/dmc.nes", {{219, 236}, {679, 696}, 719, 18, 8});
+  expectHeard("apu_mixer/dmc.nes", {{219, 236}, {679, 696}, 719, 19, 9});
 }
 
 }  // namespace

@@ -1984,7 +1984,10 @@ TEST(Vrc7Sound, TheResetBitClearsTheCoreButTheVibratoOscillator) {
 
 // The VRC7's level on a Famicom passes through the console's one high-pass; on an NES the board
 // is never asked ("VRC7 audio", Channels, the lead; "APU Mixer", the Famicom's stage; "Cartridge
-// connector", Comparison). The core's sample falls on every 36th cycle from cycle 1.
+// connector", Comparison). The core's sample falls on every 36th cycle from cycle 1. A frame
+// holds the output 16 periods before its instant (apuSample in apu.h), so frames 0 to 14,
+// more than 16 periods ahead of the note's first level on cycle 576, are 0, and frames 15 to
+// 32, through cycle 1231, hold the note's first 18 periods.
 TEST(Vrc7Machine, ANotesLevelEntersAFamicomsOutputAndNotAnNess) {
   ASSERT_EQ(famicomProgram().size(), 316u);
   Nes m(famicom(noteImage()));
@@ -2012,17 +2015,16 @@ TEST(Vrc7Machine, ANotesLevelEntersAFamicomsOutputAndNotAnNess) {
   EXPECT_EQ(chip().opll.channels[0].carrier.output, 13);
   EXPECT_EQ(boardAudioLevel(m.state().board), 247);
   EXPECT_EQ(m.state().apu.filter.highPass, 135459780197);
-  stepCycles(m, 21);  // 597
-  EXPECT_EQ(m.takeFrames(), (Frames{146}));
-  stepCycles(m, 15);  // 612, sample 17
+  stepCycles(m, 36);  // 612, sample 17
   EXPECT_EQ(boardAudioLevel(m.state().board), 475);
-  stepCycles(m, 22);  // 634
-  EXPECT_EQ(m.takeFrames(), (Frames{387}));
+  stepCycles(m, 619);  // 1231
+  EXPECT_EQ(m.takeFrames(), (Frames{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -1, 1, -1, 2, -4, 24, 269, 502}));
 
   Nes nes(NesConfig{.rom = noteImage()});
   stepCycles(nes, 634);
   EXPECT_EQ(boardAudioLevel(nes.state().board), 475);
-  EXPECT_EQ(nes.takeFrames(), Frames(17, 0));
+  stepCycles(nes, 597);
+  EXPECT_EQ(nes.takeFrames(), Frames(33, 0));
   EXPECT_EQ(nes.state().apu.filter, ApuFilter{});
 }
 

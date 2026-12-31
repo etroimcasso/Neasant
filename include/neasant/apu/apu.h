@@ -11,8 +11,8 @@
 // interrupt flags drive; power-on and reset; the seam the DMC's sample fetch takes
 // through the machine's DMA unit; the mixer, which makes one level of the five; the
 // console's output stage, the filters that level passes through, the NES's two or the
-// Famicom's one; and the decimator, which averages the stage's output down to the samples
-// a host drains.
+// Famicom's one; and the conversion of the stage's output to the samples a host drains,
+// band-limited to half their rate.
 
 #include "neasant/nes/clock.h"
 
@@ -238,18 +238,27 @@ struct ApuFilter {
   [[nodiscard]] bool operator==(const ApuFilter&) const noexcept = default;
 };
 
-// Where the console's output stands in the sample under way (apuDecimate). Time is
-// counted in units of 1 / (236 250 000 times the output rate) of a second: a CPU cycle is
-// 132 times the rate of them and a sample is 236 250 000 (NESdev wiki, "CPU",
-// Frequencies: the CPU clock is 236 250 000 / 132 Hz).
+// Where the console's output stands in its conversion to the samples a host drains
+// (apuSample). Time is counted in units of 1 / (236 250 000 times the output rate) of a
+// second: a CPU cycle is 132 times the rate of them and a sample's period 236 250 000
+// (NESdev wiki, "CPU", Frequencies: the CPU clock is 236 250 000 / 132 Hz). The output is
+// read as a series of level steps at CPU cycle boundaries, each spread over the samples
+// within 16 periods of it as a band-limited step, so a sample holds nothing above half
+// the rate and stands 16 periods behind the output.
 struct ApuDecimator {
   // The time run since the last sample was made, in those units; below 236 250 000
   // between calls.
   std::uint32_t elapsed = 0;
-  // The output level summed over the CPU cycles since the last sample, and the count of
-  // those cycles.
-  std::int64_t sum = 0;
-  std::uint32_t count = 0;
+  // The output stage's answer the cycle before; a cycle whose answer differs places a
+  // step of the difference.
+  std::int16_t last = 0;
+  // What the steps placed so far add to each of the next 33 samples, in units of
+  // 1 / 4 294 967 296 of a level; `next` is the slot of the sample made next.
+  std::array<std::int64_t, 33> pending{};
+  std::uint8_t next = 0;
+  // The band-limited output at the sample last made, in the same units: every step's
+  // share so far; the sample is its nearest whole number of levels.
+  std::int64_t output = 0;
   [[nodiscard]] bool operator==(const ApuDecimator&) const noexcept = default;
 };
 
@@ -314,7 +323,7 @@ struct ApuState {
   std::uint8_t restartDelay = 1;
   // The console's output stage. Reset leaves it as it is.
   ApuFilter filter{};
-  // The output's place in its current sample. Reset leaves it as it is.
+  // The output's place in its conversion to samples. Reset leaves it as it is.
   ApuDecimator decimator{};
   [[nodiscard]] bool operator==(const ApuState&) const noexcept = default;
 };
@@ -428,16 +437,33 @@ void apuDmcDeliver(ApuState& state, std::uint8_t byte) noexcept;
 [[nodiscard]] std::int16_t apuFilter(ApuState& state, std::int16_t level,
                                      Console console = Console::Nes) noexcept;
 
-// One CPU cycle of the console's output, called after the cycle's tick: passes the level
-// apuMix answers through the output stage of the console `inputs` names (apuFilter), adds
-// the stage's answer to the sample under way and moves the decimator on by the cycle, 132
-// times the rate; when that completes a sample's 236 250 000 it answers the sample, the
-// sum divided by the count of cycles it spans with the fraction dropped, and begins the
-// next with the time left over. A sample is thus the mean of the console's output over
-// the cycles it spans, 37 or 38 of them at 48 000 Hz, and the first N cycles from power-on
+// One CPU cycle of the output's conversion to samples, given the console's output level
+// for the cycle: a cycle whose level differs from the last places a step of the
+// difference at its start, spread over the 33 samples whose instants fall within 16
+// periods either side of it by the band-limited step's rise over each period at the
+// step's phase (the integral of sin(pi x) / (pi x) under the Blackman window of
+// half-width 16 periods, in 128 phases a period with a step between two phases taking
+// both by its fraction, in whole numbers; a step's 33 rises sum to exactly the
+// difference); then moves time on by the cycle, 132 times the rate, and when that
+// completes a period's 236 250 000 answers the sample: the pending rises of its slot
+// added to the output, rounded to the nearest whole number and held within -32 768 and
+// 32 767. A sample is thus the output band-limited to half the rate, 16 periods behind:
+// a level that stands reaches the samples whole 32 periods after it is set; the sample
+// 16 periods after a step is the two levels' midpoint when the step falls on a sample's
+// instant; the samples one period either side of a step ring by 9% of it and those two
+// periods either side by 5%, the band limit's own ripple at half the rate. The samples
+// come at exactly the rate against the master clock: the first N cycles from power-on
 // make the whole part of N times the rate times 132 / 236 250 000 samples. A rate of 0
-// answers nothing and leaves the state as it is, the output stage included; the rate is
-// at most the CPU clock's 1 789 772, a sample a cycle.
+// answers nothing and leaves the state as it is; the rate is at most the CPU clock's
+// 1 789 772, a sample a cycle.
+[[nodiscard]] std::optional<std::int16_t> apuSample(ApuDecimator& decimator, std::int16_t level,
+                                                    std::uint32_t audioRate) noexcept;
+
+// One CPU cycle of the console's output, called after the cycle's tick: passes the level
+// apuMix answers through the output stage of the console `inputs` names (apuFilter) and
+// hands the stage's answer to the conversion (apuSample) at the rate `inputs` names,
+// answering the sample when one completes. A rate of 0 answers nothing and leaves the
+// state as it is, the output stage included.
 [[nodiscard]] std::optional<std::int16_t> apuDecimate(ApuState& state,
                                                       const ApuInputs& inputs) noexcept;
 

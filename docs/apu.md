@@ -6,8 +6,8 @@ clocks their envelopes, sweeps and counters and raises an interrupt, and a statu
 over them all. This is that chip over a state value, a CPU cycle at a time: every register's
 write, the status read, the frame counter's two sequences, each channel down to the level its
 DAC takes, the DMC's sample fetch and its interrupt, the mixer that makes one level of the
-five, the two filters the console follows its DACs with, and the decimator that averages
-their output down to the samples a host drains.
+five, the two filters the console follows its DACs with, and the conversion of their output
+to the samples a host drains, band-limited to half their rate.
 
 The chip's state is one value inside [the machine's](nes-machine.md), `state().apu`; the
 machine ticks it once a CPU cycle and queues its samples as frames. The machine is the NTSC
@@ -55,7 +55,7 @@ The status table in the [README](../README.md) is the component's status row.
 
 The chip's state is one value, `ApuState`, held inside the machine's state as `NesState::apu`;
 a snapshot of the machine carries it whole and a restore puts it back. The chip's behavior is
-eleven functions over that state:
+twelve functions over that state:
 
 | Function | What it is |
 |---|---|
@@ -66,7 +66,8 @@ eleven functions over that state:
 | `apuDmcWantsFetch`, `apuDmcDeliver` | the DMC's request for a sample byte, and the byte's delivery ([The sample fetch](#the-sample-fetch)) |
 | `apuMix` | the level the five DACs make together ([The mixer](#the-mixer)) |
 | `apuFilter` | one CPU cycle of the console's output stage ([The output stage](#the-output-stage)) |
-| `apuDecimate` | one CPU cycle of the output, answering a sample when one completes ([The decimator](#the-decimator)) |
+| `apuSample` | one CPU cycle of the conversion to samples, answering a sample when one completes ([The decimator](#the-decimator)) |
+| `apuDecimate` | one CPU cycle of the output: the mixer, the stage and the conversion ([The decimator](#the-decimator)) |
 | `apuReset` | the reset line ([Power-on and reset](#power-on-and-reset)) |
 
 The machine calls them as its cycles run, and a host that runs the machine reads the state and
@@ -1031,8 +1032,9 @@ fetch.
 
 The five levels become the console's sound in three steps, each a function the machine calls
 once a CPU cycle after the tick: `apuMix` makes one level of the five, `apuFilter` passes it
-through the two filters the NES follows its DACs with, and `apuDecimate` averages the
-filters' output down to samples at the rate the machine was built with. The machine queues
+through the two filters the NES follows its DACs with, and `apuDecimate` hands the filters'
+output to the conversion, `apuSample`, which makes the samples at the rate the machine was
+built with, band-limited to half of it. The machine queues
 each sample as a frame, and a host drains them with `takeFrames`
 ([the machine page](nes-machine.md#the-apu)).
 
@@ -1145,54 +1147,92 @@ for (int cycle = 3165; cycle < 32481; ++cycle) out = neasant::apuFilter(state, 2
 ### The decimator
 
 ```cpp
-// Where the console's output stands in the sample under way (apuDecimate). Time is
-// counted in units of 1 / (236 250 000 times the output rate) of a second: a CPU cycle is
-// 132 times the rate of them and a sample is 236 250 000 (NESdev wiki, "CPU",
-// Frequencies: the CPU clock is 236 250 000 / 132 Hz).
+// Where the console's output stands in its conversion to the samples a host drains
+// (apuSample). Time is counted in units of 1 / (236 250 000 times the output rate) of a
+// second: a CPU cycle is 132 times the rate of them and a sample's period 236 250 000
+// (NESdev wiki, "CPU", Frequencies: the CPU clock is 236 250 000 / 132 Hz). The output is
+// read as a series of level steps at CPU cycle boundaries, each spread over the samples
+// within 16 periods of it as a band-limited step, so a sample holds nothing above half
+// the rate and stands 16 periods behind the output.
 struct ApuDecimator {
   // The time run since the last sample was made, in those units; below 236 250 000
   // between calls.
   std::uint32_t elapsed = 0;
-  // The output level summed over the CPU cycles since the last sample, and the count of
-  // those cycles.
-  std::int64_t sum = 0;
-  std::uint32_t count = 0;
+  // The output stage's answer the cycle before; a cycle whose answer differs places a
+  // step of the difference.
+  std::int16_t last = 0;
+  // What the steps placed so far add to each of the next 33 samples, in units of
+  // 1 / 4 294 967 296 of a level; `next` is the slot of the sample made next.
+  std::array<std::int64_t, 33> pending{};
+  std::uint8_t next = 0;
+  // The band-limited output at the sample last made, in the same units: every step's
+  // share so far; the sample is its nearest whole number of levels.
+  std::int64_t output = 0;
   [[nodiscard]] bool operator==(const ApuDecimator&) const noexcept = default;
 };
 
-// One CPU cycle of the console's output, called after the cycle's tick: passes the level
-// apuMix answers through the output stage (apuFilter), adds the stage's answer to the
-// sample under way and moves the decimator on by the cycle, 132 times the rate; when that
-// completes a sample's 236 250 000 it answers the sample, the sum divided by the count of
-// cycles it spans with the fraction dropped, and begins the next with the time left
-// over. A sample is thus the mean of the console's output over the cycles it spans, 37 or
-// 38 of them at 48 000 Hz, and the first N cycles from power-on make the whole part of N
-// times the rate times 132 / 236 250 000 samples. A rate of 0 answers nothing and leaves
-// the state as it is, the output stage included; the rate is at most the CPU clock's
+// One CPU cycle of the output's conversion to samples, given the console's output level
+// for the cycle: a cycle whose level differs from the last places a step of the
+// difference at its start, spread over the 33 samples whose instants fall within 16
+// periods either side of it by the band-limited step's rise over each period at the
+// step's phase (the integral of sin(pi x) / (pi x) under the Blackman window of
+// half-width 16 periods, in 128 phases a period with a step between two phases taking
+// both by its fraction, in whole numbers; a step's 33 rises sum to exactly the
+// difference); then moves time on by the cycle, 132 times the rate, and when that
+// completes a period's 236 250 000 answers the sample: the pending rises of its slot
+// added to the output, rounded to the nearest whole number and held within -32 768 and
+// 32 767. A sample is thus the output band-limited to half the rate, 16 periods behind:
+// a level that stands reaches the samples whole 32 periods after it is set; the sample
+// 16 periods after a step is the two levels' midpoint when the step falls on a sample's
+// instant; the samples one period either side of a step ring by 9% of it and those two
+// periods either side by 5%, the band limit's own ripple at half the rate. The samples
+// come at exactly the rate against the master clock: the first N cycles from power-on
+// make the whole part of N times the rate times 132 / 236 250 000 samples. A rate of 0
+// answers nothing and leaves the state as it is; the rate is at most the CPU clock's
 // 1 789 772, a sample a cycle.
+[[nodiscard]] std::optional<std::int16_t> apuSample(ApuDecimator& decimator, std::int16_t level,
+                                                    std::uint32_t audioRate) noexcept;
+
+// One CPU cycle of the console's output, called after the cycle's tick: passes the level
+// apuMix answers through the output stage of the console `inputs` names (apuFilter) and
+// hands the stage's answer to the conversion (apuSample) at the rate `inputs` names,
+// answering the sample when one completes. A rate of 0 answers nothing and leaves the
+// state as it is, the output stage included.
 [[nodiscard]] std::optional<std::int16_t> apuDecimate(ApuState& state,
                                                       const ApuInputs& inputs) noexcept;
 ```
 
-After each tick the mixer's level goes through the output stage and the stage's answer is
-added to the sample under way. Time is counted in units of 1 / (236 250 000 × rate) of a
-second, in which a CPU cycle is 132 × rate and a sample 236 250 000 (NESdev wiki, "CPU",
-Frequencies), so the samples come at exactly the rate against the master clock: the first N
-cycles from power-on make the whole part of N × rate × 132 / 236 250 000 of them. A sample is
-the mean of the output over the CPU cycles it spans, 37 or 38 at 48 000 Hz, with the fraction
-dropped. A rate of 0 answers nothing and leaves the state as it is, the output stage
-included; the rate is at most the CPU clock's 1 789 772, a sample a cycle. The decimator's
-place in its sample is state, `decimator`, so a snapshot resumes inside a sample and two
-chips run alike make equal samples.
+After each tick the mixer's level goes through the output stage and the stage's answer goes to
+the conversion. Time is counted in units of 1 / (236 250 000 × rate) of a second, in which a CPU
+cycle is 132 × rate and a sample's period 236 250 000 (NESdev wiki, "CPU", Frequencies), so the
+samples come at exactly the rate against the master clock: the first N cycles from power-on make
+the whole part of N × rate × 132 / 236 250 000 of them. The output is read as a series of level
+steps at CPU cycle boundaries, and each step is spread over the 33 samples whose instants fall
+within 16 periods either side of it as a band-limited step: the integral of sin(πx) / (πx) under
+a Blackman window of half-width 16 periods, held in 128 phases a period and taken between two
+phases by the step's fraction, in whole numbers; a step's 33 rises sum to exactly the difference
+it carries. A sample is the sum of every step's rises up to its instant, rounded to the nearest
+whole number and held within −32 768 and 32 767: the output band-limited to half the rate and
+16 periods behind the machine, a third of a millisecond at 48 000 Hz. A level that stands
+reaches the samples whole 32 periods after it is set; the sample 16 periods after a step is the
+two levels' midpoint when the step lands on a sample's instant; the samples one period either
+side of a step overshoot by 9% of it and those two periods either side undershoot by 5%, the
+ripple of a sharp band limit, at half the rate itself. Nothing above half the rate reaches a
+sample: a triangle held at timer period 0, a 55 930 Hz wave, leaves the samples within a unit of
+rest at 48 000 Hz. The conversion's place is state, `decimator`, so a snapshot resumes inside a
+window and two chips run alike make equal samples; a reset leaves it as it stands. A rate of 0
+answers nothing and leaves the state as it is, the output stage included; the rate is at most
+the CPU clock's 1 789 772, a sample a cycle.
 
 ```cpp
-neasant::ApuState state;
-const neasant::ApuInputs inputs{.audioRate = 48000, .expansion = 0};
-int samples = 0;
-for (int cycle = 0; cycle < 39375; ++cycle) {
-  if (neasant::apuDecimate(state, inputs)) ++samples;
+neasant::ApuDecimator decimator;
+std::vector<std::int16_t> samples;
+for (int cycle = 0; cycle < 2000; ++cycle) {
+  if (const auto sample = neasant::apuSample(decimator, 16384, 48000)) samples.push_back(*sample);
 }
-// samples == 1056 and state.decimator.elapsed == 0: 39 375 CPU cycles are 1056 samples
+// samples.size() == 53: 2000 cycles make the whole part of 2000 × 1056 / 39375 samples
+// samples[15] == 8192: the midpoint, 16 periods after the step at cycle 0
+// samples[31] == 16384, and every sample after it: the level, whole, 32 periods on
 ```
 
 On the machine a picture's 357 368 master cycles make 798 or 799 frames at 48 000 Hz, and
@@ -1310,8 +1350,8 @@ The hand-derived suites, by executable:
   the fetch inside and at the end of an OAM transfer and the one abandoned after its halt cycle,
   counted through the bus observer on the machine; and the APU's DMC programs above.
 - `apu_mixer_test` — the mixer's level for each channel alone and together against the "APU
-  Mixer" page's formulas, the cartridge's level added and held at the top, the decimator's 37 and
-  38 cycles a sample, its mean, its highest rate and a rate of 0, driven through `apu.h`; on the
+  Mixer" page's formulas, the cartridge's level added and held at the top, the conversion's 37
+  and 38 cycles a sample, its highest rate and a rate of 0, driven through `apu.h`; on the
   machine the level a write leaves, the frames of a picture, the two drains, the frames a restore
   and a reset discard and two machines' equal frames; and the mixer programs above.
 - `apu_filter_test` — the output stage's two filters a cycle at a time: the level the
@@ -1319,6 +1359,13 @@ The hand-derived suites, by executable:
   standing level settling to 0, a fall, a square wave's sag and the answer held within a
   sample, driven through `apu.h`; on the machine an idle program's silence, the stage in
   a snapshot, across a reset and at a rate of 0.
+- `apu_band_test` — the conversion to samples a cycle at a time: the sample clock, a standing
+  level passing whole with its midpoint 16 periods on, the band-limited step's symmetry, a step
+  at half a period and between two phases, an ultrasonic staircase leaving the samples at rest,
+  a square in the band keeping its level and ringing at its edges, the answer held within a
+  sample, a rate of 0 and the highest rate, driven through `apu.h`; on the machine a triangle at
+  timer period 0 silent on both consoles, a snapshot inside the window and a step's ripple and
+  settling as a Famicom.
 
 Every value they assert is read from a document named under [Sources](#sources).
 
@@ -1350,6 +1397,9 @@ Every value they assert is read from a document named under [Sources](#sources).
   with the mixer's level at 8074, the triangle at its first step, and a change of the DMC's
   level passes as a step that fades to 0 within 20 ms. A sample is the output's distance from
   that rest, never the DACs' level itself.
+- **A sample stands 16 periods behind the machine.** The band limit's window is 32 periods
+  wide, so a write's effect reaches the frames a third of a millisecond on at 48 000 Hz, and a
+  sharp step shows a ripple of 9% one period either side of its edge.
 - **`apuMix` answers the DACs' level, 0 to 32 767; a sample is the output stage's, −32 768 to
   32 767.**
 - **A reset silences the channels and keeps their registers.** It empties the length counters
@@ -1409,12 +1459,12 @@ figures and what would settle each.
     stage's gain against a sample's scale, the sense of the DACs' pins or the charge its
     capacitors hold at power-on. The Famicom's stage, a single high-pass at 37 Hz, is not
     built.
-11. **The decimator.** A sample is a mean over its CPU cycles, which lets through, attenuated,
-    what lies above half the rate.
+11. **The conversion to samples.** The band limit at half the rate, its 16-period window and
+    its delay are this implementation's; the console has no sample rate.
 12. **The triangle at its two shortest periods.** blargg's reference has the DAC there
     "effectively" at "a value half way between 7 and 8"; the chip steps the sequencer every
-    cycle or every second one, and a sample's mean approaches that value. No case measures
-    it.
+    cycle or every second one, a wave far above the band, and the samples take its mean,
+    that value, which the output stage then takes away. No case measures the level.
 13. **A cartridge's sound and the other regions.** The level a cartridge adds is 0 on every
     board built, and the noise's and the DMC's tables are the NTSC columns.
 14. **`volume_tests`.** Damian Yerrick's program carries a recording of an NTSC NES-001
@@ -1434,11 +1484,11 @@ figures and what would settle each.
 ## Where to look
 
 - `include/neasant/apu/apu.h` — the state value with its channels' structs, the inputs and
-  the eleven functions.
+  the twelve functions.
 - `src/apu/apu.cpp` — the length, duty, triangle, noise period and DMC rate tables, the frame
   counter's steps and its restart, the quarter- and half-frame clocks, the timers and each
   channel's level, the DMC's reader and its output unit, the mixer's two curves, the output
-  stage's two filters and the decimator.
+  stage's two filters and the conversion to samples with its table.
 - `src/nes/nes.cpp` — where the machine calls them: the write and the status read in the
   decode, the DMC's fetch in the DMA unit, the tick and the output's cycle in the machine
   cycle.
