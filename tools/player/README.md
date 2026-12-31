@@ -45,7 +45,11 @@ apart: the FCG-1 and FCG-2 answer at `$6000-$7FFF` and the LZ93D50 at `$8000-$FF
 neither. Four LZ93D50 cartridges carry a 24C02 EEPROM their dumps' headers do not mark, Dragon
 Ball Z II and III, Dragon Ball Z Gaiden and Rokudenashi Blues; each takes `--prg-ram 256
 --battery on`, the EEPROM's 256 bytes as the save. Without them none of the four keeps a save,
-and Rokudenashi Blues stops at its first access to the EEPROM.
+and Rokudenashi Blues stops at its first access to the EEPROM. Holy Diver and Uchuusen: Cosmo
+Carrier share mapper 78 on two wirings of the same board, one driving horizontal or vertical
+mirroring and the other a single screen, which the header's alternative-nametables bit tells
+apart: set is Holy Diver's board and clear Cosmo Carrier's. Both dumps carry the bit, so Cosmo
+Carrier runs under `--submapper 1`; `--submapper 3` names Holy Diver's board outright.
 
 `--console famicom` runs the cartridge in a Famicom, whose cartridge connector carries the
 board's own sound back into the console's output; the default, `nes`, is an NES, whose

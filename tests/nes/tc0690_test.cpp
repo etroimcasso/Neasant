@@ -399,7 +399,8 @@ TEST(Tc0690Board, BoardForRefusals) {
             "no submapper of mapper 48 is defined; the header names 2");
   const std::string unbuilt = refusal(boardHeader(255, 8, 16));
   EXPECT_TRUE(unbuilt.starts_with("mapper 255" + std::string(kNotBuilt))) << unbuilt;
-  EXPECT_NE(unbuilt.find("33 (TC0190), 34 (BNROM), 48 (TC0690), 66 (GxROM)"), std::string::npos)
+  EXPECT_NE(unbuilt.find("33 (TC0190), 34 (BNROM), 48 (TC0690), 65 (H3001), 66 (GxROM)"),
+            std::string::npos)
       << unbuilt;
 }
 

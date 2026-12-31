@@ -426,6 +426,23 @@ neasant_add_test(nes_tc0690_test nes/tc0690_test.cpp)
 # agreeing. The authored-image helpers are the machine tests'.
 neasant_add_test(nes_bandai_test nes/bandai_test.cpp)
 
+# Irem's H3001, Napoleon Senki's 74161 board, Holy Diver's and Cosmo Carrier's board and
+# Irem's TAM-S1 on the pins and on the machine: boardFor's acceptance of every shape and its
+# refusals by message; the H3001's power-on selects of $00 and $01, its two PRG selects under
+# the layout bit with the fixed last two banks, its eight CHR registers, its mirroring
+# register's three arrangements, its 16-bit counter loaded from the reload value, counting
+# down while enabled, raising the output at zero and stopping there, its acknowledges, and
+# the interrupt reaching the CPU counted to the cycle; the 74161 board's latch through the
+# bus conflict and the PPU space its decoder lays out, the 2 KB of CHR ROM, its own 8 KB of
+# RAM with two nametables inside it, the console's RAM behind it and open bus above, the
+# 8 KB of CHR RAM an iNES header cannot declare; the mapper-78 latch through the bus
+# conflict, its bit 3 on CIRAM A10 through either wiring, the wiring read from the
+# submapper or the header's alternative-nametables bit, the two boards' nametables on the
+# machine; the TAM-S1's register banking $C000-$FFFF under the fixed last bank, the vectors
+# read from the bank in at power-on; snapshots, resets and another board's snapshot refused.
+# The authored-image helpers are the machine tests'.
+neasant_add_test(nes_irem_test nes/irem_test.cpp)
+
 # The machine around the core: construction from a config value and its refusals, one
 # CPU cycle a step with the reset sequence over the first seven, the master-cycle budget
 # and its overshoot, the bus decode over work RAM, the cartridge, open bus, the PPU's

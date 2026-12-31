@@ -1446,8 +1446,10 @@ TEST(Vrc1Board, BoardForRefusals) {
             "no submapper of mapper 75 is defined; the header names 1");
   const std::string unbuilt = refusal(inesHeader({.mapper = 255}));
   EXPECT_TRUE(unbuilt.starts_with("mapper 255" + std::string(kNotBuilt))) << unbuilt;
-  EXPECT_NE(unbuilt.find("69 (FME-7), 73 (VRC3), 75 (VRC1), 76 (NAMCOT-3446), 85 (VRC7), "
-                         "88 (Namco 108, 128 KB CHR), 95 (NAMCOT-3425), 105 (NES-EVENT)"),
+  EXPECT_NE(unbuilt.find("69 (FME-7), 73 (VRC3), 75 (VRC1), 76 (NAMCOT-3446), 77 (Irem 74161), "
+                         "78 (Holy Diver, Cosmo Carrier), 85 (VRC7), "
+                         "88 (Namco 108, 128 KB CHR), 95 (NAMCOT-3425), 97 (TAM-S1), "
+                         "105 (NES-EVENT)"),
             std::string::npos)
       << unbuilt;
   for (const Board& board :
@@ -1757,8 +1759,10 @@ TEST(Vrc3Board, BoardForRefusals) {
   EXPECT_EQ(refusal(vrcNes2Header(73, 8, 0, 1, 0, 0, false, true, 7)),
             "no submapper of mapper 73 is defined; the header names 1");
   const std::string unbuilt = refusal(inesHeader({.mapper = 255}));
-  EXPECT_NE(unbuilt.find("69 (FME-7), 73 (VRC3), 75 (VRC1), 76 (NAMCOT-3446), 85 (VRC7), "
-                         "88 (Namco 108, 128 KB CHR), 95 (NAMCOT-3425), 105 (NES-EVENT)"),
+  EXPECT_NE(unbuilt.find("69 (FME-7), 73 (VRC3), 75 (VRC1), 76 (NAMCOT-3446), 77 (Irem 74161), "
+                         "78 (Holy Diver, Cosmo Carrier), 85 (VRC7), "
+                         "88 (Namco 108, 128 KB CHR), 95 (NAMCOT-3425), 97 (TAM-S1), "
+                         "105 (NES-EVENT)"),
             std::string::npos)
       << unbuilt;
 }

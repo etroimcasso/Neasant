@@ -837,6 +837,39 @@ Board tc0690For(const Cartridge& cartridge) {
   return Board{Tc0690{}};
 }
 
+// Mapper 65 and what the H3001 boards carry (NESdev wiki, "INES Mapper 065": the lead,
+// Registers, On Powerup, CHR Setup; "NES 2.0 submappers": no entry for mapper 65).
+Board h3001For(const Cartridge& cartridge) {
+  // The PRG ROM: the fixed banks $3E and $3F reach 64 banks of 8 KB; the last two are fixed
+  // whatever the count, so two banks are enough.
+  const std::size_t prgRom = cartridge.prgRom.size();
+  if (!powerOfTwoWithin(prgRom, 16384, 524288)) {
+    throw std::invalid_argument(
+        "H3001 carries a power of two from 16 KB to 512 KB of PRG ROM in 8 KB banks; the header "
+        "declares " + std::to_string(prgRom) + " bytes");
+  }
+  // The CHR: ROM alone, the registers' byte of 1 KB banks reaching 256 KB.
+  if (cartridge.chrRamBytes != 0 || !powerOfTwoWithin(cartridge.chrRom.size(), 8192, 262144)) {
+    throw std::invalid_argument("H3001 carries 8 to 256 KB of CHR ROM in 1 KB banks and no CHR "
+                                "RAM; the header declares " + chrDeclared(cartridge));
+  }
+  // The PRG RAM: none on the page; the 8 KB an iNES header infers is carried in the cartridge
+  // and decoded by nothing.
+  const std::size_t prgRam = cartridge.prgRamBytes;
+  if (prgRam != 0 && prgRam != 8192) {
+    throw std::invalid_argument("H3001 carries no PRG RAM; the header declares " +
+                                std::to_string(prgRam) + " bytes");
+  }
+  // The mirroring register drives CIRAM A10 and selects the lower single screen, so any other
+  // arrangement the cartridge names stands aside.
+  requireNoExtraNametables("H3001", cartridge);
+  if (cartridge.submapper != 0) {
+    throw std::invalid_argument("no submapper of mapper 65 is defined; the header names " +
+                                std::to_string(cartridge.submapper));
+  }
+  return Board{H3001{}};
+}
+
 // Mapper 66 and what GxROM carries (NESdev wiki, "GxROM": the infobox, Board Types, Banks,
 // Registers, Variants; "NES 2.0 submappers": no entry for mapper 66).
 Board gxromFor(const Cartridge& cartridge) {
@@ -1041,6 +1074,87 @@ Board vrc1For(const Cartridge& cartridge, std::span<const std::uint8_t> ramSeed)
   return Board{board};
 }
 
+// Mapper 77 and what Napoleon Senki's 74161 board carries (NESdev wiki, "INES Mapper 077": the
+// lead, Registers, CHR Setup, Hardware; "NES 2.0 submappers": no entry for mapper 77).
+Board irem74161For(const Cartridge& cartridge) {
+  // The PRG ROM: the latch's four bits of 32 KB banks.
+  const std::size_t prgRom = cartridge.prgRom.size();
+  if (!powerOfTwoWithin(prgRom, 32768, 524288)) {
+    throw std::invalid_argument(
+        "Irem 74161 carries a power of two from 32 KB to 512 KB of PRG ROM in 32 KB banks; the "
+        "header declares " + std::to_string(prgRom) + " bytes");
+  }
+  // The CHR: ROM behind the latch's four bits of 2 KB banks, beside the board's 8 KB of RAM.
+  const std::size_t chrRom = cartridge.chrRom.size();
+  if (cartridge.chrRamBytes != 8192 ||
+      (chrRom != 8192 && chrRom != 16384 && chrRom != 32768)) {
+    throw std::invalid_argument("Irem 74161 carries 8, 16 or 32 KB of CHR ROM in 2 KB banks "
+                                "beside 8 KB of CHR RAM; the header declares " +
+                                chrDeclared(cartridge));
+  }
+  // The PRG RAM: none in the Hardware section; the 8 KB an iNES header infers is carried in the
+  // cartridge and decoded by nothing.
+  const std::size_t prgRam = cartridge.prgRamBytes;
+  if (prgRam != 0 && prgRam != 8192) {
+    throw std::invalid_argument("Irem 74161 carries no PRG RAM; the header declares " +
+                                std::to_string(prgRam) + " bytes");
+  }
+  // The board's decoder lays out its nametables, so four screens, horizontal, vertical and the
+  // header's bit all stand aside.
+  if (namesSingleScreen(cartridge)) {
+    throw std::invalid_argument("Irem 74161 has no single-screen wiring; its nametables are the "
+                                "first two in its CHR RAM and the console's two");
+  }
+  if (cartridge.submapper != 0) {
+    throw std::invalid_argument("no submapper of mapper 77 is defined; the header names " +
+                                std::to_string(cartridge.submapper));
+  }
+  return Board{Irem74161{}};
+}
+
+// Mapper 78 and what Holy Diver's and Cosmo Carrier's board carries, the wiring by submapper or
+// by the header's bit (NESdev wiki, "INES Mapper 078": Overview, Banks, Bank Select, the
+// paragraph on iNES headers; "NES 2.0 submappers", 078).
+Board mapper78For(const Cartridge& cartridge) {
+  // The PRG ROM: Overview's 128 KiB, the latch's three bits; the last bank is fixed whatever
+  // the count.
+  const std::size_t prgRom = cartridge.prgRom.size();
+  if (!powerOfTwoWithin(prgRom, 16384, 131072)) {
+    throw std::invalid_argument(
+        "Mapper 78's board carries a power of two from 16 KB to 128 KB of PRG ROM in 16 KB banks; "
+        "the header declares " + std::to_string(prgRom) + " bytes");
+  }
+  // The CHR: Overview: "CHR capacity: 128KiB ROM".
+  if (cartridge.chrRamBytes != 0 || !powerOfTwoWithin(cartridge.chrRom.size(), 8192, 131072)) {
+    throw std::invalid_argument("Mapper 78's board carries 8 to 128 KB of CHR ROM in 8 KB banks "
+                                "and no CHR RAM; the header declares " + chrDeclared(cartridge));
+  }
+  // The PRG RAM: Overview: "PRG RAM: No"; the 8 KB an iNES header infers is carried in the
+  // cartridge and decoded by nothing.
+  const std::size_t prgRam = cartridge.prgRamBytes;
+  if (prgRam != 0 && prgRam != 8192) {
+    throw std::invalid_argument("Mapper 78's board carries no PRG RAM; the header declares " +
+                                std::to_string(prgRam) + " bytes");
+  }
+  // The latch drives CIRAM A10, so horizontal, vertical and the single screens stand aside; the
+  // header's alternative-nametables bit tells the wiring and is never refused.
+  if (cartridge.mirroring == Mirroring::FourScreen) {
+    throw std::invalid_argument(
+        "Mapper 78's board has no four-screen RAM; its latch drives CIRAM A10");
+  }
+  // "NES 2.0 submappers", 078: 1 Cosmo Carrier, 3 Holy Diver, 2 "Deprecated".
+  if (cartridge.submapper == 2) {
+    throw std::invalid_argument(
+        "submapper 2 of mapper 78 is a deprecated variant with fixed vertical mirroring and PRG "
+        "RAM, which no cartridge used and which is not built");
+  }
+  if (cartridge.submapper > 3) {
+    throw std::invalid_argument("submapper " + std::to_string(cartridge.submapper) +
+                                " is not one of mapper 78's");
+  }
+  return Board{Mapper78{}};
+}
+
 // Mapper 85 and what the VRC7 boards carry, the wiring by submapper (NESdev wiki, "VRC7": the
 // infobox, Banks, Registers; "NES 2.0 submappers", 085).
 Board vrc7For(const Cartridge& cartridge) {
@@ -1074,6 +1188,37 @@ Board vrc7For(const Cartridge& cartridge) {
                                 " is not one of mapper 85's");
   }
   return Board{Vrc7{}};
+}
+
+// Mapper 97 and what the TAM-S1 board carries (NESdev wiki, "INES Mapper 097": the lead,
+// Registers, PRG Setup; "NES 2.0 submappers": no entry for mapper 97).
+Board tamS1For(const Cartridge& cartridge) {
+  // The PRG ROM: the register's five bits; the fixed bank is the last whatever the count.
+  const std::size_t prgRom = cartridge.prgRom.size();
+  if (!powerOfTwoWithin(prgRom, 16384, 524288)) {
+    throw std::invalid_argument(
+        "TAM-S1 carries a power of two from 16 KB to 512 KB of PRG ROM in 16 KB banks; the "
+        "header declares " + std::to_string(prgRom) + " bytes");
+  }
+  // The CHR: the one cartridge carries 8 KB of RAM; the page names no CHR banking.
+  requireChr8K("TAM-S1", cartridge);
+  // The PRG RAM: none on the page; the 8 KB an iNES header infers is carried in the cartridge
+  // and decoded by nothing.
+  const std::size_t prgRam = cartridge.prgRamBytes;
+  if (prgRam != 0 && prgRam != 8192) {
+    throw std::invalid_argument("TAM-S1 carries no PRG RAM; the header declares " +
+                                std::to_string(prgRam) + " bytes");
+  }
+  requireNoExtraNametables("TAM-S1", cartridge);
+  if (namesSingleScreen(cartridge)) {
+    throw std::invalid_argument("TAM-S1 has no single-screen wiring; its register selects the "
+                                "two arrangements");
+  }
+  if (cartridge.submapper != 0) {
+    throw std::invalid_argument("no submapper of mapper 97 is defined; the header names " +
+                                std::to_string(cartridge.submapper));
+  }
+  return Board{TamS1{}};
 }
 
 // Mapper 105 and what NES-EVENT carries (NESdev wiki, "NES-EVENT": the infobox, Parts,
@@ -1438,6 +1583,8 @@ Board boardFor(const Cartridge& cartridge, std::span<const std::uint8_t> ramSeed
       return bnromFor(cartridge);
     case 48:
       return tc0690For(cartridge);
+    case 65:
+      return h3001For(cartridge);
     case 66:
       return gxromFor(cartridge);
     case 67:
@@ -1452,11 +1599,17 @@ Board boardFor(const Cartridge& cartridge, std::span<const std::uint8_t> ramSeed
       return vrc1For(cartridge, ramSeed);
     case 76:
       return namco108For(cartridge, ramSeed);
+    case 77:
+      return irem74161For(cartridge);
+    case 78:
+      return mapper78For(cartridge);
     case 85:
       return vrc7For(cartridge);
     case 88:
     case 95:
       return namco108For(cartridge, ramSeed);
+    case 97:
+      return tamS1For(cartridge);
     case 105:
       return nesEventFor(cartridge);
     case 118:
@@ -1479,9 +1632,10 @@ Board boardFor(const Cartridge& cartridge, std::span<const std::uint8_t> ramSeed
                                   "16 (Bandai FCG), 18 (SS88006), 19 (Namco 163), 21 (VRC4), "
                                   "22 (VRC2), 23 (VRC2, VRC4), 24 (VRC6), 25 (VRC2, VRC4), "
                                   "26 (VRC6), 32 (G-101), 33 (TC0190), 34 (BNROM), 48 (TC0690), "
-                                  "66 (GxROM), 67 (Sunsoft-3), 68 (Sunsoft-4), 69 (FME-7), "
-                                  "73 (VRC3), 75 (VRC1), 76 (NAMCOT-3446), 85 (VRC7), "
-                                  "88 (Namco 108, 128 KB CHR), 95 (NAMCOT-3425), "
+                                  "65 (H3001), 66 (GxROM), 67 (Sunsoft-3), 68 (Sunsoft-4), "
+                                  "69 (FME-7), 73 (VRC3), 75 (VRC1), 76 (NAMCOT-3446), "
+                                  "77 (Irem 74161), 78 (Holy Diver, Cosmo Carrier), 85 (VRC7), "
+                                  "88 (Namco 108, 128 KB CHR), 95 (NAMCOT-3425), 97 (TAM-S1), "
                                   "105 (NES-EVENT), 118 (TxSROM), 119 (TQROM), "
                                   "206 (Namco 108), 210 (Namco 175, Namco 340)");
   }

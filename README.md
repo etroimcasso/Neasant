@@ -36,6 +36,7 @@ The CPU, the machine around it, the PPU, the APU and the cartridge are built and
 NROM, MMC1, UxROM, CNROM, MMC3 with its TxSROM, TQROM and four-screen boards, MMC6, MMC5,
 AxROM, MMC2, MMC4, Color Dreams, CPROM, the Namco 163 with its eight wavetable channels, the
 Namco 175 and 340, the Namco 108 and the three boards that rewire its CHR lines, Irem's G-101,
+H3001 and TAM-S1, Napoleon Senki's 74161 board, the board of Holy Diver and Cosmo Carrier,
 Jaleco's SS88006, Taito's TC0190 and TC0690, Bandai's FCG-1, FCG-2 and LZ93D50 with the 24C02
 EEPROM as the save, VRC2 and VRC4 on every board Konami wired them to,
 VRC6 with its two pulses and sawtooth, VRC7 with its FM synthesis, BNROM, GxROM, Sunsoft-3,

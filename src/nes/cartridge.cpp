@@ -165,6 +165,12 @@ Cartridge makeCartridge(std::span<const std::uint8_t> image, const CartridgeOver
   if (header.format == HeaderFormat::Ines && cartridge.mapper == 119 && !overrides.chrRamBytes) {
     cartridge.chrRamBytes = 8192;
   }
+  // NESdev wiki, "INES Mapper 077", CHR Setup: Napoleon Senki's board carries 8 KB of CHR RAM
+  // beside its 2 KB banks of CHR ROM, which an iNES header cannot declare; a NES 2.0 header
+  // declares its own.
+  if (header.format == HeaderFormat::Ines && cartridge.mapper == 77 && !overrides.chrRamBytes) {
+    cartridge.chrRamBytes = 8192;
+  }
   // NESdev wiki, "CPROM", Overview: 16 KB of CHR RAM, twice what an iNES header's byte 5 at
   // zero infers; a NES 2.0 header declares its own.
   if (header.format == HeaderFormat::Ines && cartridge.mapper == 13 && header.chrRomBytes == 0 &&

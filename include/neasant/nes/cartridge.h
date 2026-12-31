@@ -143,7 +143,8 @@ struct Cartridge {
 // declares. Bytes after the CHR area are not part of the cartridge. An iNES header cannot
 // declare CHR RAM beside CHR ROM, or more than the 8 KB a zero byte 5 infers, so on
 // mapper 119 the cartridge carries the 8 KB its board has beside the ROM, and on mapper 13
-// the 16 KB CPROM has, and on mapper 5 the PRG RAM is 8 KB with the header's battery bit set
+// the 16 KB CPROM has, and on mapper 77 the 8 KB Napoleon Senki's board has beside its CHR
+// ROM, and on mapper 5 the PRG RAM is 8 KB with the header's battery bit set
 // and none without, the EKROM and ELROM boards, unless the overrides name a size; and on
 // mapper 19 the chip's 128 bytes of RAM are carried after the PRG RAM named, whatever names it;
 // and on mapper 16 under an iNES header the PRG RAM is the 24C02's 256 bytes when the battery
