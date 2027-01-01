@@ -38,9 +38,9 @@ AxROM, MMC2, MMC4, Color Dreams, CPROM, the Namco 163 with its eight wavetable c
 Namco 175 and 340, the Namco 108 and the three boards that rewire its CHR lines, Irem's G-101,
 H3001 and TAM-S1, Napoleon Senki's 74161 board, the board of Holy Diver and Cosmo Carrier,
 Jaleco's SS88006, JF-17, JF-13 and JF-11, the mapper-92 board that banks the JF-17's latch at
-$C000, the board of mapper 87 that Jaleco, Konami and Taito shared, Taito's TC0190 and TC0690,
-Bandai's FCG-1, FCG-2 and LZ93D50 with the 24C02 EEPROM as the save, VRC2 and VRC4 on every
-board Konami wired them to,
+$C000, the board of mapper 87 that Jaleco, Konami and Taito shared, Taito's TC0190, TC0690,
+X1-005 and X1-017, Bandai's FCG-1, FCG-2 and LZ93D50 with the 24C02 EEPROM as the save, VRC2
+and VRC4 on every board Konami wired them to,
 VRC6 with its two pulses and sawtooth, VRC7 with its FM synthesis, BNROM, GxROM, Sunsoft-3,
 Sunsoft-4, FME-7 with the 5B's sound, VRC3, VRC1 and NES-EVENT are the boards. The palette
 decoder, a second library beside the core, turns the picture's dots into colour with a table

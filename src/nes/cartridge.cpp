@@ -196,6 +196,15 @@ Cartridge makeCartridge(std::span<const std::uint8_t> image, const CartridgeOver
   // 2.0's RAM fields do not include and an iNES header cannot name, are carried after the PRG RAM
   // the header or an override names, the save's tail on a cartridge with a battery (namco163.h).
   if (cartridge.mapper == 19) cartridge.prgRamBytes += 128;
+  // NESdev wiki, "Taito X1-005", the infobox and Memory map; "Taito X1-017", the infobox and
+  // Banks: the RAM is inside the chip, 128 bytes on the X1-005 and 5 KB on the X1-017 in three
+  // regions, on every board made; an iNES header's byte 8 infers 8 KB and NES 2.0's RAM fields
+  // name no 5 KB, so under either format the cartridge carries the chip's own unless an override
+  // names a size, which boardFor holds to the chip's (x1_005.h, x1_017.h).
+  if (!overrides.prgRamBytes) {
+    if (cartridge.mapper == 80) cartridge.prgRamBytes = 128;
+    if (cartridge.mapper == 82) cartridge.prgRamBytes = 5120;
+  }
   cartridge.battery = overrides.battery.value_or(header.battery);
   // NESdev wiki, "NES-EVENT", Disch Notes: the switches are the cartridge's, named by no
   // header.

@@ -151,6 +151,7 @@ Nes::Nes(NesConfig config)
                                                              .battery = config.battery,
                                                              .dipSwitches = config.dipSwitches});
   state_.board = boardFor(cartridge_, config.ramSeed);
+  dataLinesPulledDown_ = boardPullsDataLinesDown(state_.board);
   state_.prgRam.resize(cartridge_.prgRamBytes);
   state_.chrRam.resize(cartridge_.chrRamBytes);
   fillFromSeed(state_.ram, config.ramSeed);
@@ -391,7 +392,11 @@ std::uint8_t Nes::busRead(std::uint16_t address, CycleKind kind, AccessSource so
   clockJoypads(target == Target::JoypadOne   ? std::optional<std::size_t>{0}
                : target == Target::JoypadTwo ? std::optional<std::size_t>{1}
                                              : std::nullopt);
-  std::uint8_t value = state_.mdr;
+  // NESdev wiki, "Open bus behavior", CPU open bus: a line nothing drives keeps the last byte;
+  // "Taito X1-017", the lead: a board whose chip pulls the lines down reads them as 0 instead,
+  // the 2A03's registers included.
+  const std::uint8_t floating = dataLinesPulledDown_ ? std::uint8_t{0} : state_.mdr;
+  std::uint8_t value = floating;
   bool leavesBus = false;
   switch (target) {
     case Target::WorkRam:
@@ -411,7 +416,7 @@ std::uint8_t Nes::busRead(std::uint16_t address, CycleKind kind, AccessSource so
       // NESdev wiki, "APU", Status: the flags and the counters over bit 5 of the open bus;
       // the external data bus is disconnected for the read, so the open bus keeps the
       // value of the last cycle that did not read $4015.
-      value = apuReadStatus(state_.apu, state_.mdr);
+      value = apuReadStatus(state_.apu, floating);
       leavesBus = true;
       break;
     case Target::JoypadOne:
@@ -420,7 +425,7 @@ std::uint8_t Nes::busRead(std::uint16_t address, CycleKind kind, AccessSource so
       // and open bus: bit 0 is the port's first data line, the standard controller's;
       // bits 4-1 are lines nothing drives on a front-loading console's ports, 0; bits
       // 7-5 are open bus.
-      value = static_cast<std::uint8_t>((state_.mdr & 0xE0u) |
+      value = static_cast<std::uint8_t>((floating & 0xE0u) |
                                         joypadBit(target == Target::JoypadTwo ? 1 : 0));
       break;
     case Target::Apu:
@@ -432,7 +437,7 @@ std::uint8_t Nes::busRead(std::uint16_t address, CycleKind kind, AccessSource so
     case Target::Cartridge: {
       // NESdev wiki, "2A03", 2A03 register map: $4020-$FFFF is the cartridge's. The data
       // lines float at the open-bus byte; a board that decodes the address drives them.
-      CpuPins pins{.address = address, .data = state_.mdr};
+      CpuPins pins{.address = address, .data = floating};
       boardCpuCycle(state_.board, cartridge_, pins, state_.prgRam);
       value = pins.data;
       break;

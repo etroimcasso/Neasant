@@ -2,8 +2,9 @@
 
 // The board a cartridge is on, as one value. Every board is a struct holding its own
 // state, and `Board` is the variant over them; a board is added by declaring its struct,
-// its three functions and its two queries, the IRQ output and the audio level, in its own
-// header and naming it here. The console reaches a board only through the pins
+// its three functions, its two queries, the IRQ output and the audio level, and, on a board
+// whose chip pulls the data lines down, the query that says so, in its own header and naming
+// it here. The console reaches a board only through the pins
 // (cartridge.h): each CPU cycle and each PPU access is presented as it happens, and the
 // board answers on the lines.
 
@@ -45,6 +46,8 @@
 #include "neasant/mappers/vrc3.h"
 #include "neasant/mappers/vrc6.h"
 #include "neasant/mappers/vrc7.h"
+#include "neasant/mappers/x1_005.h"
+#include "neasant/mappers/x1_017.h"
 #include "neasant/nes/cartridge.h"
 
 #include <cstdint>
@@ -56,8 +59,8 @@ namespace neasant {
 using Board = std::variant<Nrom, Mmc1, Uxrom, Cnrom, Mmc3, Mmc5, Axrom, Mmc2, Mmc4, ColorDreams,
                            Cprom, BandaiFcg, Ss88006, Namco163, Vrc24, Vrc6, G101, Tc0190,
                            Bnrom, Tc0690, H3001, Gxrom, Sunsoft3, Sunsoft4, Fme7, Jf17, Vrc3,
-                           Vrc1, Irem74161, Mapper78, Vrc7, Jf13, Mapper87, TamS1, NesEvent,
-                           Namco108, Jf11, Namco175>;
+                           Vrc1, Irem74161, Mapper78, X1005, X1017, Vrc7, Jf13, Mapper87,
+                           TamS1, NesEvent, Namco108, Jf11, Namco175>;
 
 // The board a cartridge's mapper number names, ready to answer. Throws
 // std::invalid_argument for a mapper that is not built, for a cartridge whose sizes or
@@ -94,5 +97,21 @@ bool boardPpuAccess(Board& board, const Cartridge& cartridge, PpuPins& pins,
 // cycle; on an NES it is never asked, the 72-pin connector carrying no audio from the
 // cartridge (NESdev wiki, "Cartridge connector", Comparison).
 [[nodiscard]] std::int16_t boardAudioLevel(const Board& board) noexcept;
+
+// Whether a board holds every data line low that nothing drives, which a board states by
+// declaring `bool pullsDataLinesDown(const <Board>&) noexcept` beside its queries; a board
+// that declares none leaves the lines floating, the console's last byte standing on them
+// (NESdev wiki, "Open bus behavior", CPU open bus; "Taito X1-017", the lead, the one chip
+// built that pulls them down).
+template <class BoardType>
+[[nodiscard]] constexpr bool pullsDataLinesDown(const BoardType&) noexcept {
+  return false;
+}
+
+// Whether the board held pulls every undriven data line low, so a read the console and the
+// board both leave alone answers 0 in place of the bus's last byte, the 2A03's own undriven
+// bits included: $4015's bit 5, the ports' bits 7-5, the write-only registers and
+// $4018-$401F. The machine asks once at construction, the answer fixed for the board's life.
+[[nodiscard]] bool boardPullsDataLinesDown(const Board& board) noexcept;
 
 }  // namespace neasant

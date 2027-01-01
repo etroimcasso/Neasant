@@ -2144,7 +2144,8 @@ TEST(Namco175Board, BoardForRefusals) {
   const std::string unbuilt = refusal(inesHeader({.mapper = 255}));
   EXPECT_TRUE(unbuilt.starts_with("mapper 255" + std::string(kNotBuilt))) << unbuilt;
   EXPECT_NE(unbuilt.find("75 (VRC1), 76 (NAMCOT-3446), 77 (Irem 74161), "
-                         "78 (Holy Diver, Cosmo Carrier), 85 (VRC7), 86 (JF-13), 87 (J87), "
+                         "78 (Holy Diver, Cosmo Carrier), 80 (X1-005), 82 (X1-017), 85 (VRC7), "
+                         "86 (JF-13), 87 (J87), "
                          "88 (Namco 108, 128 KB CHR), 92 (JF-17, the bank at $C000), "
                          "95 (NAMCOT-3425), 97 (TAM-S1), 105 (NES-EVENT)"),
             std::string::npos)
@@ -2600,7 +2601,8 @@ TEST(Namco108Board, BoardForRefusesAndAcceptsTheThreeRewiredBoards) {
             "no submapper of mapper 95 is defined; the header names 2");
   const std::string unbuilt = refusal(inesHeader({.mapper = 255}));
   EXPECT_NE(unbuilt.find("75 (VRC1), 76 (NAMCOT-3446), 77 (Irem 74161), "
-                         "78 (Holy Diver, Cosmo Carrier), 85 (VRC7), 86 (JF-13), 87 (J87), "
+                         "78 (Holy Diver, Cosmo Carrier), 80 (X1-005), 82 (X1-017), 85 (VRC7), "
+                         "86 (JF-13), 87 (J87), "
                          "88 (Namco 108, 128 KB CHR), 92 (JF-17, the bank at $C000), "
                          "95 (NAMCOT-3425), 97 (TAM-S1), 105 (NES-EVENT)"),
             std::string::npos)

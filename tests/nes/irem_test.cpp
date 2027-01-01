@@ -542,7 +542,7 @@ TEST(H3001Board, BoardForRefusals) {
   EXPECT_NE(unbuilt.find("34 (BNROM), 48 (TC0690), 65 (H3001), 66 (GxROM)"), std::string::npos)
       << unbuilt;
   EXPECT_NE(unbuilt.find("76 (NAMCOT-3446), 77 (Irem 74161), 78 (Holy Diver, Cosmo Carrier), "
-                         "85 (VRC7)"),
+                         "80 (X1-005), 82 (X1-017), 85 (VRC7)"),
             std::string::npos)
       << unbuilt;
   EXPECT_NE(unbuilt.find("95 (NAMCOT-3425), 97 (TAM-S1), 105 (NES-EVENT)"), std::string::npos)

@@ -287,7 +287,9 @@ undriven address answers the high byte of its own operand, the last byte read be
 wiki, "Open bus behavior", CPU open bus and Electrical basis). `$4015` is internal to the CPU and
 its read leaves the bus as it was; its bit 5 is the bus's (NESdev wiki, "APU", Status). The
 controller ports drive bits 4–0 and leave bits 7–5 to the bus
-([The controller ports](#the-controller-ports)).
+([The controller ports](#the-controller-ports)). A board whose chip pulls the data lines down
+answers 0 to every such read instead, `$4015`'s bit 5 and the ports' bits 7–5 included; Taito's
+X1-017 is the one built ([the boards page](boards.md)).
 
 ```cpp
 // LDA $4018; STA $10; LDA $5FFF; STA $11

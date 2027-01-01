@@ -96,6 +96,8 @@ add_library(neasant STATIC
   src/mappers/vrc1.cpp
   src/mappers/irem74161.cpp
   src/mappers/mapper78.cpp
+  src/mappers/x1_005.cpp
+  src/mappers/x1_017.cpp
   src/mappers/vrc7.cpp
   src/mappers/jf13.cpp
   src/mappers/mapper87.cpp

@@ -116,7 +116,9 @@ struct NesConfig {
   std::optional<std::uint8_t> submapper{};
   std::optional<Mirroring> mirroring{};
   // 0 for none; on mapper 19 the RAM beside the chip's 128 bytes, which the cartridge carries
-  // whatever the value
+  // whatever the value; on mappers 80 and 82 the chip's own 128 or 5 120 bytes, which the
+  // cartridge carries unless a value names otherwise, a value other than the chip's being
+  // refused
   std::optional<std::size_t> prgRamBytes{};
   std::optional<std::size_t> chrRamBytes{};  // 0 for none
   std::optional<bool> battery{};
@@ -568,6 +570,10 @@ class Nes {
   std::uint32_t ppuOpenBusDecay_;
   std::uint32_t ppuOamDecay_;
   std::uint32_t audioRate_;
+  // Whether the board pulls every undriven data line low (boardPullsDataLinesDown), asked once
+  // at construction: a read nothing drives then answers 0 in place of `state_.mdr`, on the
+  // cartridge space and on the 2A03's own undriven bits alike.
+  bool dataLinesPulledDown_ = false;
   BusObserver* observer_ = nullptr;
   SaveObserver* saveObserver_ = nullptr;
   FrameObserver* frameObserver_ = nullptr;

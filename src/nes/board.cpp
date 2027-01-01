@@ -1195,6 +1195,83 @@ Board mapper78For(const Cartridge& cartridge) {
   return Board{Mapper78{}};
 }
 
+// Mapper 80 and what the X1-005 boards carry (NESdev wiki, "Taito X1-005": the infobox, the
+// lead, Memory map; "NES 2.0 submappers": no entry for mapper 80).
+Board x1005For(const Cartridge& cartridge) {
+  // The PRG ROM: the registers' six bits; the last bank is fixed whatever the count, so two
+  // banks are enough.
+  const std::size_t prgRom = cartridge.prgRom.size();
+  if (!powerOfTwoWithin(prgRom, 16384, 524288)) {
+    throw std::invalid_argument(
+        "X1-005 carries a power of two from 16 KB to 512 KB of PRG ROM in 8 KB banks; the header "
+        "declares " + std::to_string(prgRom) + " bytes");
+  }
+  // The CHR: the infobox's "CHR capacity 256K", ROM alone.
+  if (cartridge.chrRamBytes != 0 || !powerOfTwoWithin(cartridge.chrRom.size(), 8192, 262144)) {
+    throw std::invalid_argument("X1-005 carries 8 to 256 KB of CHR ROM in 2 KB and 1 KB banks and "
+                                "no CHR RAM; the header declares " + chrDeclared(cartridge));
+  }
+  // The PRG RAM: the infobox's "PRG RAM capacity 128B", inside the chip; the cartridge carries
+  // it under either header format.
+  const std::size_t prgRam = cartridge.prgRamBytes;
+  if (prgRam != 128) {
+    throw std::invalid_argument(
+        "X1-005 carries 128 bytes of RAM inside the chip and no other PRG RAM; the cartridge "
+        "carries " + std::to_string(prgRam) + " bytes");
+  }
+  requireNoExtraNametables("X1-005", cartridge);
+  // The lead: "Board wiring variant for single screen nametable arrangement exists and is
+  // allocated at iNES Mapper 207"; the register selects the two arrangements.
+  if (namesSingleScreen(cartridge)) {
+    throw std::invalid_argument(
+        "X1-005 under mapper 80 has no single-screen wiring; its nametable register selects the "
+        "two arrangements, and the board wired for one screen is mapper 207, which is not built");
+  }
+  if (cartridge.submapper != 0) {
+    throw std::invalid_argument("no submapper of mapper 80 is defined; the header names " +
+                                std::to_string(cartridge.submapper));
+  }
+  return Board{X1005{}};
+}
+
+// Mapper 82 and what the X1-017 boards carry under iNES mapper 82's bank order (NESdev wiki,
+// "Taito X1-017": the infobox, the lead, Banks, PRG Select 0/1/2; "NES 2.0 submappers": no
+// entry for mapper 82).
+Board x1017For(const Cartridge& cartridge) {
+  // The PRG ROM: the four bank bits iNES mapper 82 reads, "iNES Mapper 082 does not support
+  // more than 128 KiB of PRG"; the last bank is fixed whatever the count.
+  const std::size_t prgRom = cartridge.prgRom.size();
+  if (!powerOfTwoWithin(prgRom, 16384, 131072)) {
+    throw std::invalid_argument(
+        "X1-017 under mapper 82 carries a power of two from 16 KB to 128 KB of PRG ROM in 8 KB "
+        "banks, the four bank bits the mapper reads; the header declares " +
+        std::to_string(prgRom) + " bytes");
+  }
+  // The CHR: the infobox's "CHR capacity 256K", ROM alone.
+  if (cartridge.chrRamBytes != 0 || !powerOfTwoWithin(cartridge.chrRom.size(), 8192, 262144)) {
+    throw std::invalid_argument("X1-017 carries 8 to 256 KB of CHR ROM in 2 KB and 1 KB banks and "
+                                "no CHR RAM; the header declares " + chrDeclared(cartridge));
+  }
+  // The PRG RAM: the infobox's "PRG RAM capacity 5K", inside the chip in three regions; the
+  // cartridge carries it under either header format.
+  const std::size_t prgRam = cartridge.prgRamBytes;
+  if (prgRam != 5120) {
+    throw std::invalid_argument(
+        "X1-017 carries 5 KB of RAM inside the chip, 5120 bytes in three regions, and no other "
+        "PRG RAM; the cartridge carries " + std::to_string(prgRam) + " bytes");
+  }
+  requireNoExtraNametables("X1-017", cartridge);
+  if (namesSingleScreen(cartridge)) {
+    throw std::invalid_argument("X1-017 has no single-screen wiring; its nametable register "
+                                "selects the two arrangements");
+  }
+  if (cartridge.submapper != 0) {
+    throw std::invalid_argument("no submapper of mapper 82 is defined; the header names " +
+                                std::to_string(cartridge.submapper));
+  }
+  return Board{X1017{}};
+}
+
 // Mapper 85 and what the VRC7 boards carry, the wiring by submapper (NESdev wiki, "VRC7": the
 // infobox, Banks, Registers; "NES 2.0 submappers", 085).
 Board vrc7For(const Cartridge& cartridge) {
@@ -1748,6 +1825,10 @@ Board boardFor(const Cartridge& cartridge, std::span<const std::uint8_t> ramSeed
       return irem74161For(cartridge);
     case 78:
       return mapper78For(cartridge);
+    case 80:
+      return x1005For(cartridge);
+    case 82:
+      return x1017For(cartridge);
     case 85:
       return vrc7For(cartridge);
     case 86:
@@ -1786,7 +1867,8 @@ Board boardFor(const Cartridge& cartridge, std::span<const std::uint8_t> ramSeed
                                   "65 (H3001), 66 (GxROM), 67 (Sunsoft-3), 68 (Sunsoft-4), "
                                   "69 (FME-7), 72 (JF-17), 73 (VRC3), 75 (VRC1), "
                                   "76 (NAMCOT-3446), 77 (Irem 74161), "
-                                  "78 (Holy Diver, Cosmo Carrier), 85 (VRC7), 86 (JF-13), "
+                                  "78 (Holy Diver, Cosmo Carrier), 80 (X1-005), 82 (X1-017), "
+                                  "85 (VRC7), 86 (JF-13), "
                                   "87 (J87), 88 (Namco 108, 128 KB CHR), "
                                   "92 (JF-17, the bank at $C000), 95 (NAMCOT-3425), 97 (TAM-S1), "
                                   "105 (NES-EVENT), 118 (TxSROM), 119 (TQROM), "
@@ -1815,6 +1897,10 @@ bool boardIrqAsserted(const Board& board) noexcept {
 
 std::int16_t boardAudioLevel(const Board& board) noexcept {
   return std::visit([](const auto& held) { return audioLevel(held); }, board);
+}
+
+bool boardPullsDataLinesDown(const Board& board) noexcept {
+  return std::visit([](const auto& held) { return pullsDataLinesDown(held); }, board);
 }
 
 }  // namespace neasant

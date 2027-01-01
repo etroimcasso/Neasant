@@ -457,6 +457,21 @@ neasant_add_test(nes_irem_test nes/irem_test.cpp)
 # board's snapshot refused. The authored-image helpers are the machine tests'.
 neasant_add_test(nes_jaleco_test nes/jaleco_test.cpp)
 
+# Taito's X1-005 and X1-017 on the pins and on the machine: boardFor's acceptance of every
+# shape, the chip's own RAM in the cartridge value under either header, and the refusals by
+# message; the X1-005's eleven write-only registers answering at $7EFx and $7E7x with line 7
+# ignored, the three PRG selects at their even and odd addresses under the fixed last bank,
+# the 2 KB CHR registers with bit 0 ignored and the 1 KB ones, the nametable register on the
+# CIRAM lines with $7EF7 landing nowhere, the 128 bytes under the $A3 enable and its mirror
+# with line 7 ignored, a program writing them as the save; the X1-017's PRG selects in iNES
+# mapper 82's bit order, its CHR halves swapped by the mode register, its three RAM regions
+# under $CA, $69 and $84, its counter from the two reload values with the output under the
+# control register's bit 1 and the acknowledge, a program's interrupt counted to the cycle,
+# the regions written as the save, and the pull-downs reading the console's open bus as 0
+# where an X1-005 reads the bus; snapshots, resets and another cartridge's snapshot refused.
+# The authored-image helpers are the machine tests'.
+neasant_add_test(nes_taito_test nes/taito_test.cpp)
+
 # The machine around the core: construction from a config value and its refusals, one
 # CPU cycle a step with the reset sequence over the first seven, the master-cycle budget
 # and its overshoot, the bus decode over work RAM, the cartridge, open bus, the PPU's
