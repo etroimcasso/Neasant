@@ -101,9 +101,11 @@ add_library(neasant STATIC
   src/mappers/vrc7.cpp
   src/mappers/jf13.cpp
   src/mappers/mapper87.cpp
+  src/mappers/sunsoft2.cpp
   src/mappers/tam_s1.cpp
   src/mappers/nes_event.cpp
   src/mappers/jf11.cpp
+  src/mappers/sunsoft1.cpp
   src/mappers/namco108.cpp
   src/mappers/namco175.cpp
   src/ppu/ppu.cpp

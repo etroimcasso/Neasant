@@ -483,6 +483,19 @@ neasant_add_test(nes_taito_test nes/taito_test.cpp)
 # The authored-image helpers are the machine tests'.
 neasant_add_test(nes_mapper207_test nes/mapper207_test.cpp)
 
+# Sunsoft-1 and Sunsoft-2 on the pins and on the machine: boardFor's acceptance of every
+# shape and its refusals by message, a Sunsoft-1 cartridge with CHR RAM refused naming
+# mapper 93; the Sunsoft-1's register at $6000-$7FFF selecting the 4 KB CHR bank of each
+# pattern-table window, the upper window's from banks 4 to 7 whatever bit 6 holds, over
+# 16 KB repeated or 32 KB unbanked, reads of the window answering nothing; the Sunsoft-2's
+# register loaded through the bus conflict, its PRG bank under the fixed last bank on both
+# boards, on the Sunsoft-3 board its 8 KB CHR ROM bank from bit 7 and bits 2-0 and the
+# screen its bit 3 drives onto CIRAM A10, on the Sunsoft-3R board its line 0 enabling the
+# 8 KB of CHR RAM, the RAM disabled taking no write and answering no read, the screen bit
+# latched and driving nothing; a program on each board, snapshots, resets and another
+# board's snapshot refused. The authored-image helpers are the machine tests'.
+neasant_add_test(nes_sunsoft1_2_test nes/sunsoft1_2_test.cpp)
+
 # The machine around the core: construction from a config value and its refusals, one
 # CPU cycle a step with the reset sequence over the first seven, the master-cycle budget
 # and its overshoot, the bus decode over work RAM, the cartridge, open bus, the PPU's

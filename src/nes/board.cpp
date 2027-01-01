@@ -1383,6 +1383,56 @@ Board mapper87For(const Cartridge& cartridge) {
   return Board{Mapper87{}};
 }
 
+// Mappers 89 and 93 and what the Sunsoft-2's two boards carry: the Sunsoft-3 board with CHR ROM
+// and a register-selected screen, the Sunsoft-3R board with CHR RAM under the chip's enable
+// (NESdev wiki, "INES Mapper 089": the lead, Registers; "INES Mapper 093": the lead, Registers;
+// "NES 2.0 submappers": no entry for either).
+Board sunsoft2For(const Cartridge& cartridge) {
+  const bool threeR = cartridge.mapper == 93;
+  const std::string board =
+      threeR ? "Sunsoft-2 on the Sunsoft-3R board" : "Sunsoft-2 on the Sunsoft-3 board";
+  // The PRG ROM: the register's three bits of 16 KB banks; one switched bank and the fixed last
+  // are the least a board holds.
+  const std::size_t prgRom = cartridge.prgRom.size();
+  if (!powerOfTwoWithin(prgRom, 32768, 131072)) {
+    throw std::invalid_argument(board +
+                                " carries a power of two from 32 KB to 128 KB of PRG ROM in 16 KB "
+                                "banks; the header declares " + std::to_string(prgRom) + " bytes");
+  }
+  if (threeR) {
+    // The CHR: "INES Mapper 093", the lead: CHR RAM, its enable on the chip's CHR line.
+    if (!cartridge.chrRom.empty() || cartridge.chrRamBytes != 8192) {
+      throw std::invalid_argument(board + " carries 8 KB of CHR RAM and no CHR ROM; the header "
+                                          "declares " + chrDeclared(cartridge));
+    }
+  } else if (cartridge.chrRamBytes != 0 ||
+             !powerOfTwoWithin(cartridge.chrRom.size(), 8192, 131072)) {
+    // The CHR: "INES Mapper 089", Registers: the four C lines of 8 KB banks of ROM.
+    throw std::invalid_argument(board + " carries 8 to 128 KB of CHR ROM in 8 KB banks and no "
+                                        "CHR RAM; the header declares " + chrDeclared(cartridge));
+  }
+  // The PRG RAM: neither page names any; the 8 KB an iNES header infers is carried in the
+  // cartridge and decoded by nothing.
+  const std::size_t prgRam = cartridge.prgRamBytes;
+  if (prgRam != 0 && prgRam != 8192) {
+    throw std::invalid_argument(board + " carries no PRG RAM; the header declares " +
+                                std::to_string(prgRam) + " bytes");
+  }
+  requireNoExtraNametables(board.c_str(), cartridge);
+  // "INES Mapper 093", the lead: "fixed mirroring". On the Sunsoft-3 board the register's bit 3
+  // drives CIRAM A10, so every arrangement the cartridge names stands aside.
+  if (threeR && namesSingleScreen(cartridge)) {
+    throw std::invalid_argument(board +
+                                " has no single-screen wiring; its nametable arrangement is fixed");
+  }
+  if (cartridge.submapper != 0) {
+    throw std::invalid_argument("no submapper of mapper " + std::to_string(cartridge.mapper) +
+                                " is defined; the header names " +
+                                std::to_string(cartridge.submapper));
+  }
+  return Board{Sunsoft2{}};
+}
+
 // Mapper 97 and what the TAM-S1 board carries (NESdev wiki, "INES Mapper 097": the lead,
 // Registers, PRG Setup; "NES 2.0 submappers": no entry for mapper 97).
 Board tamS1For(const Cartridge& cartridge) {
@@ -1546,6 +1596,48 @@ Board jf11For(const Cartridge& cartridge) {
                                 std::to_string(cartridge.submapper));
   }
   return Board{Jf11{}};
+}
+
+// Mapper 184 and what the Sunsoft-1's board carries (NESdev wiki, "INES Mapper 184": the lead,
+// Register, Fantasy Zone; "NES 2.0 submappers": no entry for mapper 184).
+Board sunsoft1For(const Cartridge& cartridge) {
+  // The PRG ROM: the three dumps' 32 KB, unbanked; 16 KB is the same board with the ROM
+  // repeated by the line it leaves unconnected.
+  const std::size_t prgRom = cartridge.prgRom.size();
+  if (prgRom != 16384 && prgRom != 32768) {
+    throw std::invalid_argument("Sunsoft-1 carries 16 or 32 KB of PRG ROM; the header declares " +
+                                std::to_string(prgRom) + " bytes");
+  }
+  // The CHR: the lower window's three bits of 4 KB banks of ROM; 8 KB is the same register and
+  // ROM with one line reaching it. The page's SUNSOFT-4 PCB, with CHR RAM, is not built: its one
+  // program runs on mapper 93's board.
+  const std::size_t chrRom = cartridge.chrRom.size();
+  if (cartridge.chrRamBytes != 0 || (chrRom != 8192 && chrRom != 16384 && chrRom != 32768)) {
+    throw std::invalid_argument(
+        "Sunsoft-1 carries 8, 16 or 32 KB of CHR ROM in 4 KB banks and no CHR RAM; a Fantasy Zone "
+        "dump with CHR RAM is the Sunsoft-3R board, mapper 93; the header declares " +
+        chrDeclared(cartridge));
+  }
+  // The PRG RAM: "This mapper precludes iNES-default RAM because the register is mapped into
+  // $6000-7FFF"; the 8 KB an iNES header infers is carried in the cartridge and decoded by
+  // nothing.
+  const std::size_t prgRam = cartridge.prgRamBytes;
+  if (prgRam != 0 && prgRam != 8192) {
+    throw std::invalid_argument(
+        "Sunsoft-1 carries no PRG RAM; its register answers $6000-$7FFF; the header declares " +
+        std::to_string(prgRam) + " bytes");
+  }
+  requireNoExtraNametables("Sunsoft-1", cartridge);
+  // The lead's parts list switches no nametable.
+  if (namesSingleScreen(cartridge)) {
+    throw std::invalid_argument(
+        "Sunsoft-1 has no single-screen wiring; its nametable arrangement is fixed");
+  }
+  if (cartridge.submapper != 0) {
+    throw std::invalid_argument("no submapper of mapper 184 is defined; the header names " +
+                                std::to_string(cartridge.submapper));
+  }
+  return Board{Sunsoft1{}};
 }
 
 // Mapper 206 and what the Namco 108's boards carry, the unbanked boards by submapper; the three
@@ -1847,6 +1939,9 @@ Board boardFor(const Cartridge& cartridge, std::span<const std::uint8_t> ramSeed
     case 88:
     case 95:
       return namco108For(cartridge, ramSeed);
+    case 89:
+    case 93:
+      return sunsoft2For(cartridge);
     case 97:
       return tamS1For(cartridge);
     case 105:
@@ -1857,6 +1952,8 @@ Board boardFor(const Cartridge& cartridge, std::span<const std::uint8_t> ramSeed
       return tqromFor(cartridge);
     case 140:
       return jf11For(cartridge);
+    case 184:
+      return sunsoft1For(cartridge);
     case 185:
       throw std::invalid_argument(
           "mapper 185 is CNROM with chip-select copy protection on 8 KB of CHR ROM, "
@@ -1881,9 +1978,11 @@ Board boardFor(const Cartridge& cartridge, std::span<const std::uint8_t> ramSeed
                                   "78 (Holy Diver, Cosmo Carrier), 80 (X1-005), 82 (X1-017), "
                                   "85 (VRC7), 86 (JF-13), "
                                   "87 (J87), 88 (Namco 108, 128 KB CHR), "
-                                  "92 (JF-17, the bank at $C000), 95 (NAMCOT-3425), 97 (TAM-S1), "
-                                  "105 (NES-EVENT), 118 (TxSROM), 119 (TQROM), "
-                                  "140 (JF-11, JF-14), 206 (Namco 108), "
+                                  "89 (Sunsoft-2, Sunsoft-3 board), "
+                                  "92 (JF-17, the bank at $C000), "
+                                  "93 (Sunsoft-2, Sunsoft-3R board), 95 (NAMCOT-3425), "
+                                  "97 (TAM-S1), 105 (NES-EVENT), 118 (TxSROM), 119 (TQROM), "
+                                  "140 (JF-11, JF-14), 184 (Sunsoft-1), 206 (Namco 108), "
                                   "207 (X1-005, Fudou Myouou Den), "
                                   "210 (Namco 175, Namco 340)");
   }

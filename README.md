@@ -41,8 +41,8 @@ Jaleco's SS88006, JF-17, JF-13 and JF-11, the mapper-92 board that banks the JF-
 $C000, the board of mapper 87 that Jaleco, Konami and Taito shared, Taito's TC0190, TC0690,
 X1-005 on both of its wirings and X1-017, Bandai's FCG-1, FCG-2 and LZ93D50 with the 24C02 EEPROM as the save, VRC2
 and VRC4 on every board Konami wired them to,
-VRC6 with its two pulses and sawtooth, VRC7 with its FM synthesis, BNROM, GxROM, Sunsoft-3,
-Sunsoft-4, FME-7 with the 5B's sound, VRC3, VRC1 and NES-EVENT are the boards. The palette
+VRC6 with its two pulses and sawtooth, VRC7 with its FM synthesis, BNROM, GxROM, Sunsoft-1,
+Sunsoft-2 on the Sunsoft-3 and Sunsoft-3R boards, Sunsoft-3, Sunsoft-4, FME-7 with the 5B's sound, VRC3, VRC1 and NES-EVENT are the boards. The palette
 decoder, a second library beside the core, turns the picture's dots into colour with a table
 decoded from the chip's measured output or a `.pal` table of the host's own.
 `nes_player` runs a cartridge in a window with its sound and your controller, and two command-line
