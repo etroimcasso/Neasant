@@ -39,6 +39,9 @@ window. Six Taito cartridges carry a header naming mapper 33 whose board is the 
 48, the TC0190's banking with a scanline counter the TC0190 lacks: Bakushou!! Jinsei Gekijou 3,
 Bubble Bobble 2, Captain Saver, Don Doko Don 2 and the Japanese releases of The Flintstones: The
 Rescue of Dino & Hoppy and The Jetsons: Cogswell's Caper; each runs under `--mapper 48`.
+Fudou Myouou Den carries a header naming mapper 80, the X1-005, on a board that wires the chip's
+CHR A17 output to CIRAM A10 and so selects each pair of nametables by a CHR register's bit 7,
+mapper 207; it runs under `--mapper 207`.
 Bandai's mapper-16 cartridges are two chips under one number, which the header does not tell
 apart: the FCG-1 and FCG-2 answer at `$6000-$7FFF` and the LZ93D50 at `$8000-$FFFF`, so
 `--submapper 4` names the FCG-1/2 and `--submapper 5` the LZ93D50, and both answer under

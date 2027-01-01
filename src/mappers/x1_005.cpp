@@ -57,6 +57,23 @@ std::uint8_t prgByte(const X1005& board, const Cartridge& cartridge, std::size_t
   return cartridge.prgRom[(bank & boards::bankMask(banks)) * 8192 + (address & 0x1FFFu)];
 }
 
+// The board of mapper 207 ("INES Mapper 207", the lead: "the X1-005's CHR A17 output is
+// connected to CIRAM A10").
+bool wiresChrA17ToCiram(const Cartridge& cartridge) noexcept {
+  return cartridge.mapper == 207;
+}
+
+// CIRAM A10 under mapper 207 for a PPU address: bit 7 of the CHR register the chip's CHR decode
+// selects with address bit 13 not read, the 2 KB register by A11 with A12 clear and the 1 KB
+// register by A11-A10 with A12 set; a register's bit 7 is the chip's CHR A17 ("INES Mapper 207",
+// Registers and Mirroring: $2000-$27FF from $7EF0 and $2800-$2FFF from $7EF1, "Mirroring bit of
+// appropriate reg selects NTA or NTB"; "Taito X1-005", CHR bankings).
+bool chrA17At(const X1005& board, std::size_t address) noexcept {
+  const std::uint8_t reg = (address & 0x1000u) == 0 ? board.chrBanks[(address >> 11) & 1u]
+                                                    : board.chrBanks[2 + ((address >> 10) & 3u)];
+  return (reg & 0x80u) != 0;
+}
+
 }  // namespace
 
 bool cpuCycle(X1005& board, const Cartridge& cartridge, CpuPins& pins,
@@ -91,8 +108,15 @@ bool cpuCycle(X1005& board, const Cartridge& cartridge, CpuPins& pins,
 bool ppuAccess(X1005& board, const Cartridge& cartridge, PpuPins& pins,
                std::span<std::uint8_t> chrRam) {
   const auto address = static_cast<std::size_t>(pins.address);
-  // "Cartridge connector", CIRAM A10 and /CE.
-  boards::driveCiram(pins, mirroring(board, cartridge));
+  // "Cartridge connector", CIRAM A10 and /CE. Under mapper 207 the board drives A10 from the
+  // CHR register itself: the two bits spell arrangements whose kilobytes a Mirroring value does
+  // not place (the top pair's bit set alone puts $2000 in the upper kilobyte).
+  if (wiresChrA17ToCiram(cartridge)) {
+    pins.ciramEnable = (address & 0x2000u) != 0;
+    pins.ciramA10 = chrA17At(board, address);
+  } else {
+    boards::driveCiram(pins, mirroring(board, cartridge));
+  }
   if (address >= 0x2000) return false;
   // Memory map: two 2 KB banks over $0000-$0FFF and four 1 KB banks over $1000-$1FFF; CHR
   // bankings: "Bit 0 of written bank number is ignored when switching 2K banks ($7EF0, $7EF1),
@@ -111,7 +135,16 @@ bool ppuAccess(X1005& board, const Cartridge& cartridge, PpuPins& pins,
   return true;
 }
 
-Mirroring mirroring(const X1005& board, const Cartridge&) noexcept {
+Mirroring mirroring(const X1005& board, const Cartridge& cartridge) noexcept {
+  // "INES Mapper 207", the lead: "1scA/1scB/H controllable mirroring". Both bits equal put every
+  // nametable in one kilobyte, a single screen; one set splits the top pair from the bottom,
+  // Horizontal whichever pair has which kilobyte ("Mirroring", Horizontal and Single-Screen).
+  if (wiresChrA17ToCiram(cartridge)) {
+    const bool top = (board.chrBanks[0] & 0x80u) != 0;
+    const bool bottom = (board.chrBanks[1] & 0x80u) != 0;
+    if (top != bottom) return Mirroring::Horizontal;
+    return top ? Mirroring::SingleScreenUpper : Mirroring::SingleScreenLower;
+  }
   // Nametable arrangement: "0: vertical (A11); 1: horizontal (A10)". The page names each
   // arrangement by how the nametables lie; Mirroring names it by the mirroring it gives, so
   // CIRAM A10 from PPU A11 is Horizontal ("Mirroring", Horizontal and Vertical).

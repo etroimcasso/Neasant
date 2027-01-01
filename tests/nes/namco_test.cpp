@@ -2150,7 +2150,9 @@ TEST(Namco175Board, BoardForRefusals) {
                          "95 (NAMCOT-3425), 97 (TAM-S1), 105 (NES-EVENT)"),
             std::string::npos)
       << unbuilt;
-  EXPECT_NE(unbuilt.find("206 (Namco 108), 210 (Namco 175, Namco 340)"), std::string::npos)
+  EXPECT_NE(unbuilt.find("206 (Namco 108), 207 (X1-005, Fudou Myouou Den), "
+                         "210 (Namco 175, Namco 340)"),
+            std::string::npos)
       << unbuilt;
 }
 

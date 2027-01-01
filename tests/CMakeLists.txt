@@ -472,6 +472,17 @@ neasant_add_test(nes_jaleco_test nes/jaleco_test.cpp)
 # The authored-image helpers are the machine tests'.
 neasant_add_test(nes_taito_test nes/taito_test.cpp)
 
+# Mapper 207, the X1-005 wired for Fudou Myouou Den, on the pins and on the machine: boardFor's
+# acceptance and refusals by message with mapper 80's single-screen message, the chip's 128
+# bytes in the cartridge value under the header and the override, CIRAM A10 from bit 7 of the
+# two 2 KB CHR registers (the first over $2000-$27FF, the second over $2800-$2FFF, the 1 KB
+# registers over $3000-$3FFF) on every presentation, the arrangement the two bits spell, the
+# nametable register latching and moving no line, bit 7 banking the CHR and driving the line
+# at once, the rest of the board mapper 80's; a program writing a kilobyte under each bit and
+# reading it back through $2007, snapshots, a reset and a mapper-80 machine's snapshot taken.
+# The authored-image helpers are the machine tests'.
+neasant_add_test(nes_mapper207_test nes/mapper207_test.cpp)
+
 # The machine around the core: construction from a config value and its refusals, one
 # CPU cycle a step with the reset sequence over the first seven, the master-cycle budget
 # and its overshoot, the bus decode over work RAM, the cartridge, open bus, the PPU's

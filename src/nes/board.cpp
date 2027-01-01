@@ -1195,8 +1195,9 @@ Board mapper78For(const Cartridge& cartridge) {
   return Board{Mapper78{}};
 }
 
-// Mapper 80 and what the X1-005 boards carry (NESdev wiki, "Taito X1-005": the infobox, the
-// lead, Memory map; "NES 2.0 submappers": no entry for mapper 80).
+// Mappers 80 and 207 and what the X1-005 boards carry (NESdev wiki, "Taito X1-005": the infobox,
+// the lead, Memory map; "INES Mapper 207": the lead; "NES 2.0 submappers": no entry for mapper 80
+// or 207).
 Board x1005For(const Cartridge& cartridge) {
   // The PRG ROM: the registers' six bits; the last bank is fixed whatever the count, so two
   // banks are enough.
@@ -1221,14 +1222,22 @@ Board x1005For(const Cartridge& cartridge) {
   }
   requireNoExtraNametables("X1-005", cartridge);
   // The lead: "Board wiring variant for single screen nametable arrangement exists and is
-  // allocated at iNES Mapper 207"; the register selects the two arrangements.
+  // allocated at iNES Mapper 207"; under mapper 80 the register selects the two arrangements,
+  // and under mapper 207 the two 2 KB CHR registers' bit 7 drives CIRAM A10 ("INES Mapper 207",
+  // Mirroring), so horizontal and vertical in the header or the config stand aside there.
   if (namesSingleScreen(cartridge)) {
+    if (cartridge.mapper == 207) {
+      throw std::invalid_argument(
+          "X1-005 under mapper 207 drives CIRAM A10 from bit 7 of its two 2 KB CHR registers, "
+          "not from a single-screen value in the config");
+    }
     throw std::invalid_argument(
         "X1-005 under mapper 80 has no single-screen wiring; its nametable register selects the "
-        "two arrangements, and the board wired for one screen is mapper 207, which is not built");
+        "two arrangements, and the board wired for one screen is mapper 207");
   }
   if (cartridge.submapper != 0) {
-    throw std::invalid_argument("no submapper of mapper 80 is defined; the header names " +
+    throw std::invalid_argument("no submapper of mapper " + std::to_string(cartridge.mapper) +
+                                " is defined; the header names " +
                                 std::to_string(cartridge.submapper));
   }
   return Board{X1005{}};
@@ -1854,6 +1863,8 @@ Board boardFor(const Cartridge& cartridge, std::span<const std::uint8_t> ramSeed
           "which is not built");
     case 206:
       return namco108For(cartridge, ramSeed);
+    case 207:
+      return x1005For(cartridge);
     case 210:
       return namco175For(cartridge);
     default:
@@ -1873,6 +1884,7 @@ Board boardFor(const Cartridge& cartridge, std::span<const std::uint8_t> ramSeed
                                   "92 (JF-17, the bank at $C000), 95 (NAMCOT-3425), 97 (TAM-S1), "
                                   "105 (NES-EVENT), 118 (TxSROM), 119 (TQROM), "
                                   "140 (JF-11, JF-14), 206 (Namco 108), "
+                                  "207 (X1-005, Fudou Myouou Den), "
                                   "210 (Namco 175, Namco 340)");
   }
 }

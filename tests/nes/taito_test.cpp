@@ -483,15 +483,13 @@ TEST(X1005Board, BoardForRefusals) {
             "header's bits");
   const std::string single =
       "X1-005 under mapper 80 has no single-screen wiring; its nametable register selects the "
-      "two arrangements, and the board wired for one screen is mapper 207, which is not built";
+      "two arrangements, and the board wired for one screen is mapper 207";
   EXPECT_EQ(refusal(boardHeader(80, 8, 16), {.mirroring = Mirroring::SingleScreenLower}), single);
   EXPECT_EQ(refusal(boardHeader(80, 8, 16), {.mirroring = Mirroring::SingleScreenUpper}), single);
   EXPECT_EQ(refusal(boardNes2Header(80, 8, 16, 1)),
             "no submapper of mapper 80 is defined; the header names 1");
   EXPECT_EQ(refusal(boardHeader(80, 8, 16), {.submapper = 2}),
             "no submapper of mapper 80 is defined; the header names 2");
-  const std::string m207 = refusal(boardHeader(207, 8, 16));
-  EXPECT_TRUE(m207.starts_with("mapper 207" + std::string(kNotBuilt))) << m207;
   const std::string unbuilt = refusal(inesHeader({.mapper = 255}));
   EXPECT_TRUE(unbuilt.starts_with("mapper 255" + std::string(kNotBuilt))) << unbuilt;
   EXPECT_NE(unbuilt.find(kListSeam), std::string::npos) << unbuilt;

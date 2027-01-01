@@ -116,7 +116,7 @@ struct NesConfig {
   std::optional<std::uint8_t> submapper{};
   std::optional<Mirroring> mirroring{};
   // 0 for none; on mapper 19 the RAM beside the chip's 128 bytes, which the cartridge carries
-  // whatever the value; on mappers 80 and 82 the chip's own 128 or 5 120 bytes, which the
+  // whatever the value; on mappers 80, 207 and 82 the chip's own 128 or 5 120 bytes, which the
   // cartridge carries unless a value names otherwise, a value other than the chip's being
   // refused
   std::optional<std::size_t> prgRamBytes{};
