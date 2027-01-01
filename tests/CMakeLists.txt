@@ -443,6 +443,20 @@ neasant_add_test(nes_bandai_test nes/bandai_test.cpp)
 # The authored-image helpers are the machine tests'.
 neasant_add_test(nes_irem_test nes/irem_test.cpp)
 
+# Jaleco's JF-17 board and mapper 92's, Jaleco's JF-13, the board of mapper 87 and Jaleco's
+# JF-11 on the pins and on the machine: boardFor's acceptance of every shape and its
+# refusals by message; the JF-17's 74161 latch through the bus conflict, its PRG and CHR
+# selects loading the written nibble when their strobe bits rise and holding when a bit
+# stays high or falls, both loading on one write, the speech IC's two lines held and
+# driving nothing, the selected bank under the fixed last on mapper 72 and over the fixed
+# first on mapper 92, a program switching its bank through the conflict; the JF-13's bank
+# register at $6000-$6FFF with the CHR bank's third bit in bit 6 and its speech register at
+# $7000-$7FFF, no conflict, reads of the window answering nothing; mapper 87's register with
+# bit 0 the CHR bank's high bit and bit 1 its low over 16 KB repeated or 32 KB unbanked; the
+# JF-11's register with GNROM's fields at $6000-$7FFF; snapshots, resets and another
+# board's snapshot refused. The authored-image helpers are the machine tests'.
+neasant_add_test(nes_jaleco_test nes/jaleco_test.cpp)
+
 # The machine around the core: construction from a config value and its refusals, one
 # CPU cycle a step with the reset sequence over the first seven, the master-cycle budget
 # and its overshoot, the bus decode over work RAM, the cartridge, open bus, the PPU's

@@ -59,7 +59,10 @@ high-pass filter at 37 Hz where the NES has a high-pass at 90 Hz and a low-pass 
 ([the APU page](../../docs/apu.md#the-output-stage)); the picture and everything else are the
 same machine. The MMC5, the VRC6, the VRC7, the 5B and the Namco 163 answer sound of their own;
 every other board built answers none, so under either console its sound is the 2A03's through
-that console's filters.
+that console's filters. The JF-17 and JF-13 boards carry a µPD7756C speech chip whose samples
+are in a ROM inside it that no image carries, so Moero!! Pro Tennis and Moero!! Pro Yakyuu,
+and the two mapper-92 titles where they call on it, play none of their speech under either
+console; the board's lines to the chip are kept and drive nothing.
 
 ## Contents
 

@@ -326,11 +326,11 @@ TEST(NesEventBoard, BoardForRefusals) {
             "mapper 1 has no DIP switches; NES-EVENT, mapper 105, has four");
   const std::string unbuilt = boardRefusal(cartridgeFrom(inesHeader({.mapper = 255}), kBank, 8192));
   EXPECT_TRUE(unbuilt.starts_with("mapper 255" + std::string(kNotBuilt))) << unbuilt;
-  EXPECT_NE(unbuilt.find("66 (GxROM), 67 (Sunsoft-3), 68 (Sunsoft-4), 69 (FME-7), "
+  EXPECT_NE(unbuilt.find("66 (GxROM), 67 (Sunsoft-3), 68 (Sunsoft-4), 69 (FME-7), 72 (JF-17), "
                          "73 (VRC3), 75 (VRC1), 76 (NAMCOT-3446), 77 (Irem 74161), "
-                         "78 (Holy Diver, Cosmo Carrier), 85 (VRC7), "
-                         "88 (Namco 108, 128 KB CHR), 95 (NAMCOT-3425), 97 (TAM-S1), "
-                         "105 (NES-EVENT), "
+                         "78 (Holy Diver, Cosmo Carrier), 85 (VRC7), 86 (JF-13), 87 (J87), "
+                         "88 (Namco 108, 128 KB CHR), 92 (JF-17, the bank at $C000), "
+                         "95 (NAMCOT-3425), 97 (TAM-S1), 105 (NES-EVENT), "
                          "118 (TxSROM)"),
             std::string::npos)
       << unbuilt;

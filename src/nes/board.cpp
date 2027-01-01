@@ -1005,6 +1005,46 @@ Board fme7For(const Cartridge& cartridge) {
   return Board{Fme7{}};
 }
 
+// Mappers 72 and 92 and what Jaleco's JF-17 board carries, mapper 92 the same latch with its
+// bank at $C000 (NESdev wiki, "INES Mapper 072": Overview, Registers, Hardware; "INES Mapper
+// 092", PRG Setup; "NES 2.0 submappers": no entry for either).
+Board jf17For(const Cartridge& cartridge) {
+  const std::string board = cartridge.mapper == 92 ? "Mapper 92's board" : "JF-17";
+  // The PRG ROM: the select's four bits of 16 KB banks; a single bank is both windows.
+  const std::size_t prgRom = cartridge.prgRom.size();
+  if (!powerOfTwoWithin(prgRom, 16384, 262144)) {
+    throw std::invalid_argument(board +
+                                " carries a power of two from 16 KB to 256 KB of PRG ROM in 16 KB "
+                                "banks; the header declares " + std::to_string(prgRom) + " bytes");
+  }
+  // The CHR: Overview's "128 KiB ROM", the select's four bits of 8 KB banks.
+  if (cartridge.chrRamBytes != 0 || !powerOfTwoWithin(cartridge.chrRom.size(), 8192, 131072)) {
+    throw std::invalid_argument(board +
+                                " carries 8 to 128 KB of CHR ROM in 8 KB banks and no CHR RAM; "
+                                "the header declares " + chrDeclared(cartridge));
+  }
+  // The PRG RAM: Overview's "PRG RAM: None"; the 8 KB an iNES header infers is carried in the
+  // cartridge and decoded by nothing.
+  const std::size_t prgRam = cartridge.prgRamBytes;
+  if (prgRam != 0 && prgRam != 8192) {
+    throw std::invalid_argument(board + " carries no PRG RAM; the header declares " +
+                                std::to_string(prgRam) + " bytes");
+  }
+  requireNoExtraNametables(board.c_str(), cartridge);
+  // Overview: "Cuttable trace selects vertical or horizontal mirroring".
+  if (namesSingleScreen(cartridge)) {
+    throw std::invalid_argument(board +
+                                " has no single-screen wiring; a cuttable trace fixes horizontal "
+                                "or vertical");
+  }
+  if (cartridge.submapper != 0) {
+    throw std::invalid_argument("no submapper of mapper " + std::to_string(cartridge.mapper) +
+                                " is defined; the header names " +
+                                std::to_string(cartridge.submapper));
+  }
+  return Board{Jf17{}};
+}
+
 // Mapper 73 and what the VRC3 board carries (NESdev wiki, "VRC3": the infobox, Banks, PRG
 // Select; "NES 2.0 submappers": no entry for mapper 73).
 Board vrc3For(const Cartridge& cartridge) {
@@ -1190,6 +1230,73 @@ Board vrc7For(const Cartridge& cartridge) {
   return Board{Vrc7{}};
 }
 
+// Mapper 86 and what Jaleco's JF-13 board carries (NESdev wiki, "INES Mapper 086": the lead,
+// Hardware, PRG and CHR bank; "NES 2.0 submappers": no entry for mapper 86).
+Board jf13For(const Cartridge& cartridge) {
+  // The PRG ROM: the register's two bits of 32 KB banks; a single bank with no bit reaching it.
+  const std::size_t prgRom = cartridge.prgRom.size();
+  if (!powerOfTwoWithin(prgRom, 32768, 131072)) {
+    throw std::invalid_argument(
+        "JF-13 carries a power of two from 32 KB to 128 KB of PRG ROM in 32 KB banks; the header "
+        "declares " + std::to_string(prgRom) + " bytes");
+  }
+  // The CHR: Hardware's "64 KiB CHR ROM", the register's three bits of 8 KB banks.
+  if (cartridge.chrRamBytes != 0 || !powerOfTwoWithin(cartridge.chrRom.size(), 8192, 65536)) {
+    throw std::invalid_argument("JF-13 carries 8 to 64 KB of CHR ROM in 8 KB banks and no CHR "
+                                "RAM; the header declares " + chrDeclared(cartridge));
+  }
+  // The PRG RAM: Hardware's "no PRG RAM"; the 8 KB an iNES header infers is carried in the
+  // cartridge and decoded by nothing.
+  const std::size_t prgRam = cartridge.prgRamBytes;
+  if (prgRam != 0 && prgRam != 8192) {
+    throw std::invalid_argument("JF-13 carries no PRG RAM; the header declares " +
+                                std::to_string(prgRam) + " bytes");
+  }
+  requireNoExtraNametables("JF-13", cartridge);
+  // Hardware: the parts list holds nothing that switches the nametables.
+  if (namesSingleScreen(cartridge)) {
+    throw std::invalid_argument(
+        "JF-13 has no single-screen wiring; its nametable arrangement is fixed");
+  }
+  if (cartridge.submapper != 0) {
+    throw std::invalid_argument("no submapper of mapper 86 is defined; the header names " +
+                                std::to_string(cartridge.submapper));
+  }
+  return Board{Jf13{}};
+}
+
+// Mapper 87 and what the J87 boards carry (NESdev wiki, "INES Mapper 087": the infobox, the
+// lead, Banks, Bank Select; "NES 2.0 submappers": no entry for mapper 87).
+Board mapper87For(const Cartridge& cartridge) {
+  // The PRG ROM: the infobox's 32K, or Banks' 16 KB repeated.
+  const std::size_t prgRom = cartridge.prgRom.size();
+  if (prgRom != 16384 && prgRom != 32768) {
+    throw std::invalid_argument("Mapper 87's board carries 16 or 32 KB of PRG ROM; the header "
+                                "declares " + std::to_string(prgRom) + " bytes");
+  }
+  // The CHR: the infobox's 16k and 32K of ROM; a single 8 KB bank is the same register and ROM
+  // with no bit reaching it.
+  const std::size_t chrRom = cartridge.chrRom.size();
+  if (cartridge.chrRamBytes != 0 || (chrRom != 8192 && chrRom != 16384 && chrRom != 32768)) {
+    throw std::invalid_argument("Mapper 87's board carries 8, 16 or 32 KB of CHR ROM and no CHR "
+                                "RAM; the header declares " + chrDeclared(cartridge));
+  }
+  // The PRG RAM: the infobox's "PRG RAM capacity None"; the 8 KB an iNES header infers is
+  // carried in the cartridge and decoded by nothing.
+  const std::size_t prgRam = cartridge.prgRamBytes;
+  if (prgRam != 0 && prgRam != 8192) {
+    throw std::invalid_argument("Mapper 87's board carries no PRG RAM; the header declares " +
+                                std::to_string(prgRam) + " bytes");
+  }
+  // The infobox: "Fixed H or V, controlled by solder pads".
+  requireFixedMirroring("Mapper 87's board", cartridge);
+  if (cartridge.submapper != 0) {
+    throw std::invalid_argument("no submapper of mapper 87 is defined; the header names " +
+                                std::to_string(cartridge.submapper));
+  }
+  return Board{Mapper87{}};
+}
+
 // Mapper 97 and what the TAM-S1 board carries (NESdev wiki, "INES Mapper 097": the lead,
 // Registers, PRG Setup; "NES 2.0 submappers": no entry for mapper 97).
 Board tamS1For(const Cartridge& cartridge) {
@@ -1318,6 +1425,41 @@ Board tqromFor(const Cartridge& cartridge) {
                                 std::to_string(cartridge.submapper));
   }
   return Board{Mmc3{}};
+}
+
+// Mapper 140 and what Jaleco's JF-11 and JF-14 boards carry (NESdev wiki, "INES Mapper 140": the
+// lead, Disch's notes; "NES 2.0 submappers": no entry for mapper 140).
+Board jf11For(const Cartridge& cartridge) {
+  // The PRG ROM: the register's two bits of 32 KB banks.
+  const std::size_t prgRom = cartridge.prgRom.size();
+  if (!powerOfTwoWithin(prgRom, 32768, 131072)) {
+    throw std::invalid_argument(
+        "JF-11 carries a power of two from 32 KB to 128 KB of PRG ROM in 32 KB banks; the header "
+        "declares " + std::to_string(prgRom) + " bytes");
+  }
+  // The CHR: the register's four bits of 8 KB banks of ROM.
+  if (cartridge.chrRamBytes != 0 || !powerOfTwoWithin(cartridge.chrRom.size(), 8192, 131072)) {
+    throw std::invalid_argument("JF-11 carries 8 to 128 KB of CHR ROM in 8 KB banks and no CHR "
+                                "RAM; the header declares " + chrDeclared(cartridge));
+  }
+  // The PRG RAM: Disch's notes, "so there's no SRAM"; the 8 KB an iNES header infers is carried
+  // in the cartridge and decoded by nothing.
+  const std::size_t prgRam = cartridge.prgRamBytes;
+  if (prgRam != 0 && prgRam != 8192) {
+    throw std::invalid_argument("JF-11 carries no PRG RAM; the header declares " +
+                                std::to_string(prgRam) + " bytes");
+  }
+  requireNoExtraNametables("JF-11", cartridge);
+  // The page names no nametable hardware; the board's register switches none.
+  if (namesSingleScreen(cartridge)) {
+    throw std::invalid_argument(
+        "JF-11 has no single-screen wiring; its nametable arrangement is fixed");
+  }
+  if (cartridge.submapper != 0) {
+    throw std::invalid_argument("no submapper of mapper 140 is defined; the header names " +
+                                std::to_string(cartridge.submapper));
+  }
+  return Board{Jf11{}};
 }
 
 // Mapper 206 and what the Namco 108's boards carry, the unbanked boards by submapper; the three
@@ -1593,6 +1735,9 @@ Board boardFor(const Cartridge& cartridge, std::span<const std::uint8_t> ramSeed
       return sunsoft4For(cartridge);
     case 69:
       return fme7For(cartridge);
+    case 72:
+    case 92:
+      return jf17For(cartridge);
     case 73:
       return vrc3For(cartridge);
     case 75:
@@ -1605,6 +1750,10 @@ Board boardFor(const Cartridge& cartridge, std::span<const std::uint8_t> ramSeed
       return mapper78For(cartridge);
     case 85:
       return vrc7For(cartridge);
+    case 86:
+      return jf13For(cartridge);
+    case 87:
+      return mapper87For(cartridge);
     case 88:
     case 95:
       return namco108For(cartridge, ramSeed);
@@ -1616,6 +1765,8 @@ Board boardFor(const Cartridge& cartridge, std::span<const std::uint8_t> ramSeed
       return txsromFor(cartridge);
     case 119:
       return tqromFor(cartridge);
+    case 140:
+      return jf11For(cartridge);
     case 185:
       throw std::invalid_argument(
           "mapper 185 is CNROM with chip-select copy protection on 8 KB of CHR ROM, "
@@ -1633,11 +1784,14 @@ Board boardFor(const Cartridge& cartridge, std::span<const std::uint8_t> ramSeed
                                   "22 (VRC2), 23 (VRC2, VRC4), 24 (VRC6), 25 (VRC2, VRC4), "
                                   "26 (VRC6), 32 (G-101), 33 (TC0190), 34 (BNROM), 48 (TC0690), "
                                   "65 (H3001), 66 (GxROM), 67 (Sunsoft-3), 68 (Sunsoft-4), "
-                                  "69 (FME-7), 73 (VRC3), 75 (VRC1), 76 (NAMCOT-3446), "
-                                  "77 (Irem 74161), 78 (Holy Diver, Cosmo Carrier), 85 (VRC7), "
-                                  "88 (Namco 108, 128 KB CHR), 95 (NAMCOT-3425), 97 (TAM-S1), "
+                                  "69 (FME-7), 72 (JF-17), 73 (VRC3), 75 (VRC1), "
+                                  "76 (NAMCOT-3446), 77 (Irem 74161), "
+                                  "78 (Holy Diver, Cosmo Carrier), 85 (VRC7), 86 (JF-13), "
+                                  "87 (J87), 88 (Namco 108, 128 KB CHR), "
+                                  "92 (JF-17, the bank at $C000), 95 (NAMCOT-3425), 97 (TAM-S1), "
                                   "105 (NES-EVENT), 118 (TxSROM), 119 (TQROM), "
-                                  "206 (Namco 108), 210 (Namco 175, Namco 340)");
+                                  "140 (JF-11, JF-14), 206 (Namco 108), "
+                                  "210 (Namco 175, Namco 340)");
   }
 }
 
