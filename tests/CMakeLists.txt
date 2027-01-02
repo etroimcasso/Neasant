@@ -496,6 +496,21 @@ neasant_add_test(nes_mapper207_test nes/mapper207_test.cpp)
 # board's snapshot refused. The authored-image helpers are the machine tests'.
 neasant_add_test(nes_sunsoft1_2_test nes/sunsoft1_2_test.cpp)
 
+# The board of mappers 70 and 152 and the LZ93D50 with the X24C01, mapper 159, on the pins
+# and on the machine: boardFor's acceptance of every shape and its refusals by message, the
+# X24C01's 128 bytes carried under either header and held to by the refusals; the latch
+# loaded through the bus conflict with its 16 KB PRG bank under the fixed last and its 8 KB
+# CHR bank, bit 7 as PRG A17 on mapper 70's board and as the single screen on mapper 152's
+# and on mapper 70's under the header's alternative-nametables bit; mapper 159 answering the
+# LZ93D50's range alone with the FCG-1/2's nobody's, the X24C01 taking an address byte and
+# then data in pages of four, answering a byte read and a sequential read rolling over at
+# 127, a start and a stop read from the data line while the clock is high; a program on each
+# board, a byte written and read back through the control register by a program with the
+# 128 bytes as the save and the same program landing nowhere on a 24C02, the save's size by
+# the battery, snapshots, resets and another board's snapshot refused. The authored-image
+# helpers are the machine tests'.
+neasant_add_test(nes_bandai_boards_test nes/bandai_boards_test.cpp)
+
 # The machine around the core: construction from a config value and its refusals, one
 # CPU cycle a step with the reset sequence over the first seven, the master-cycle budget
 # and its overshoot, the bus decode over work RAM, the cartridge, open bus, the PPU's

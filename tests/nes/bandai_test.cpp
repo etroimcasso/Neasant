@@ -472,8 +472,8 @@ TEST(BandaiFcgBoard, BoardForRefusals) {
             "Bandai FCG has no alternative nametable layout; a mirroring in the config overrides "
             "the header's bits");
   EXPECT_EQ(refusal(boardNes2Header(16, 8, 16, 1)),
-            "submapper 1 of mapper 16 is the LZ93D50 with a 128-byte 24C01, mapper 159, which is "
-            "not built");
+            "submapper 1 of mapper 16 is the LZ93D50 with a 128-byte 24C01, mapper 159; build the "
+            "cartridge as mapper 159");
   EXPECT_EQ(refusal(boardHeader(16, 8, 16), {.submapper = 2}),
             "submapper 2 of mapper 16 is the Datach Joint ROM System, mapper 157, which is not "
             "built");

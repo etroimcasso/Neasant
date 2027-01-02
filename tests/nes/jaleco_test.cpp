@@ -512,13 +512,18 @@ TEST(Jf17Board, BoardForRefusals) {
             "no submapper of mapper 92 is defined; the header names 2");
   const std::string unbuilt = refusal(inesHeader({.mapper = 255}));
   EXPECT_TRUE(unbuilt.starts_with("mapper 255" + std::string(kNotBuilt))) << unbuilt;
-  EXPECT_NE(unbuilt.find("69 (FME-7), 72 (JF-17), 73 (VRC3)"), std::string::npos) << unbuilt;
+  EXPECT_NE(unbuilt.find("69 (FME-7), 70 (Family Trainer, Kamen Rider Club), 72 (JF-17), "
+                         "73 (VRC3)"),
+            std::string::npos)
+      << unbuilt;
   EXPECT_NE(unbuilt.find("85 (VRC7), 86 (JF-13), 87 (J87), 88 (Namco 108, 128 KB CHR), "
                          "89 (Sunsoft-2, Sunsoft-3 board), 92 (JF-17, the bank at $C000), "
                          "93 (Sunsoft-2, Sunsoft-3R board), 95 (NAMCOT-3425)"),
             std::string::npos)
       << unbuilt;
-  EXPECT_NE(unbuilt.find("119 (TQROM), 140 (JF-11, JF-14), 184 (Sunsoft-1), 206 (Namco 108)"),
+  EXPECT_NE(unbuilt.find("119 (TQROM), 140 (JF-11, JF-14), "
+                         "152 (Arkanoid II, Gegege no Kitarou 2), 159 (LZ93D50, X24C01), "
+                         "184 (Sunsoft-1), 206 (Namco 108)"),
             std::string::npos)
       << unbuilt;
 }

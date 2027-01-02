@@ -515,7 +515,9 @@ TEST(Namco163Board, BoardForRefusals) {
   EXPECT_NE(unbuilt.find("13 (CPROM), 16 (Bandai FCG), 18 (SS88006), 19 (Namco 163), 21 (VRC4)"),
             std::string::npos)
       << unbuilt;
-  EXPECT_NE(unbuilt.find("119 (TQROM), 140 (JF-11, JF-14), 184 (Sunsoft-1), 206 (Namco 108)"),
+  EXPECT_NE(unbuilt.find("119 (TQROM), 140 (JF-11, JF-14), "
+                         "152 (Arkanoid II, Gegege no Kitarou 2), 159 (LZ93D50, X24C01), "
+                         "184 (Sunsoft-1), 206 (Namco 108)"),
             std::string::npos)
       << unbuilt;
 }
@@ -1212,7 +1214,9 @@ TEST(Namco108Board, BoardForRefusals) {
             "submapper 15 is not one of mapper 206's");
   const std::string unbuilt = refusal(inesHeader({.mapper = 255}));
   EXPECT_TRUE(unbuilt.starts_with("mapper 255" + std::string(kNotBuilt))) << unbuilt;
-  EXPECT_NE(unbuilt.find("119 (TQROM), 140 (JF-11, JF-14), 184 (Sunsoft-1), 206 (Namco 108)"),
+  EXPECT_NE(unbuilt.find("119 (TQROM), 140 (JF-11, JF-14), "
+                         "152 (Arkanoid II, Gegege no Kitarou 2), 159 (LZ93D50, X24C01), "
+                         "184 (Sunsoft-1), 206 (Namco 108)"),
             std::string::npos)
       << unbuilt;
 }

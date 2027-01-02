@@ -12,9 +12,14 @@
 // 24C02 serial EEPROM of 256 bytes, the cartridge's save, driven bit by bit over I²C from a
 // control register's clock, data and direction bits and read back through bit 4 of
 // $6000-$7FFF. Under submapper 0 both ranges answer; under submapper 4 the FCG-1/2 alone and
-// under 5 the LZ93D50 alone. The chips have no sound (NESdev wiki, "INES Mapper 016": the lead,
-// the submapper table, Game List, Banks, Registers; "NES 2.0 submappers", 016; Microchip 24C02C
-// data sheet DS21202J, sections 2 to 8).
+// under 5 the LZ93D50 alone. Mapper 159 is the LZ93D50 with Xicor's X24C01, a serial EEPROM of
+// 128 bytes, in the 24C02's place: the LZ93D50's range alone answers, as under submapper 5, and
+// the control register drives the X24C01, whose command is a start and then one byte of seven
+// address bits and the read/write bit, with no device-address byte before it. The chips have no
+// sound (NESdev wiki, "INES Mapper 016": the lead, the submapper table, Game List, Banks,
+// Registers; "NES 2.0 submappers", 016; "INES Mapper 159": the lead, Banks, Registers; Microchip
+// 24C02C data sheet DS21202J, sections 2 to 8; Xicor X24C01 data sheet, Device Operation, Write
+// Operations, Read Operations).
 
 #include "neasant/nes/cartridge.h"
 
@@ -24,12 +29,17 @@
 
 namespace neasant {
 
-// Where the 24C02 is in a transfer (24C02C data sheet, 4.0 to 8.3): idle, awaiting a start;
-// receiving the control byte that follows a start; receiving the word address that follows a
-// write's control byte; receiving a data byte to write; transmitting a data byte read.
+// Where the 24C02 or the X24C01 is in a transfer (24C02C data sheet, 4.0 to 8.3; X24C01 data
+// sheet, Device Operation to Read Operations): idle, awaiting a start; receiving the 24C02's
+// control byte that follows a start; receiving the X24C01's address byte that follows a start;
+// receiving the word address that follows a 24C02 write's control byte; receiving a data byte
+// to write; transmitting a data byte read.
 enum class I2cStage : std::uint8_t {
   Idle,         // no transfer: every clock is ignored until a start
   Control,      // the byte after a start: 1010, three chip-select bits and the read/write bit (5.0)
+  AddressWithDirection,  // the byte after a start on the X24C01: the seven-bit word address in
+                         // bits 7-1 and the read/write bit in bit 0 (X24C01 data sheet, Device
+                         // Operation: "a seven bit word address and a R/W bit", Figures 4 and 7)
   WordAddress,  // the byte after a write's control byte: the address pointer (6.1)
   DataIn,       // a byte written into the array at the pointer, the pointer stepping within its
                 // page (6.1, 6.2)
@@ -37,11 +47,13 @@ enum class I2cStage : std::uint8_t {
                 // pointer stepping through the array (8.1 to 8.3)
 };
 
-// A 24C02 serial EEPROM on the two-wire bus the LZ93D50 drives: its stage, the bit in flight,
-// the byte being shifted, its address pointer and the level it drives the data line to. The 256
-// bytes of the array are the tail of the cartridge's PRG RAM (BandaiFcg below), the save on a
-// cartridge with a battery; the rules that move the unit on the lines' edges are the board's
-// own (Microchip 24C02C data sheet DS21202J, 2.1, 3.0, 4.0 to 4.5, 5.0, 6.1 to 6.3, 8.1 to 8.3).
+// A 24C02 or an X24C01 serial EEPROM on the two-wire bus the LZ93D50 drives, the chip told by
+// the array's size, 256 bytes the 24C02 on mapper 16 and 128 the X24C01 on mapper 159: its
+// stage, the bit in flight, the byte being shifted, its address pointer and the level it drives
+// the data line to. The array is the tail of the cartridge's PRG RAM (BandaiFcg below), the save
+// on a cartridge with a battery; the rules that move the unit on the lines' edges are the
+// board's own (Microchip 24C02C data sheet DS21202J, 2.1, 3.0, 4.0 to 4.5, 5.0, 6.1 to 6.3, 8.1
+// to 8.3; Xicor X24C01 data sheet, Device Operation, Write Operations, Read Operations).
 struct I2cEeprom {
   // The transfer under way (I2cStage). Idle at power-on.
   I2cStage stage = I2cStage::Idle;
@@ -53,9 +65,12 @@ struct I2cEeprom {
   // The byte in flight: the bits shifted in from the data line, most significant first, or the
   // byte read from the array being shifted out (4.4). 0 at power-on.
   std::uint8_t shift = 0;
-  // The address pointer: the word address last received, one more within its 16-byte page after
-  // each byte written and one more through the whole array after each byte read, rolling over
-  // from $FF to $00 (6.2, 8.1, 8.3). 0 at power-on.
+  // The address pointer. On the 24C02 the word address last received, one more within its
+  // 16-byte page after each byte written and one more through the whole array after each byte
+  // read, rolling over from $FF to $00 (24C02C data sheet, 6.2, 8.1, 8.3). On the X24C01 the
+  // seven address bits of the byte after a start, one more within its four-byte page after each
+  // byte written and one more through the array after each byte read, rolling over from 127 to 0
+  // (X24C01 data sheet, Page Write, Sequential Read). 0 at power-on.
   std::uint8_t address = 0;
   // The level the device drives the data line to: false pulls it low, for an acknowledge or a 0
   // bit it transmits; true releases it, the line then the master's to drive or the pull-up's
@@ -117,9 +132,10 @@ struct BandaiFcg {
   // bit 6 and the read is open bus (NESdev wiki, "INES Mapper 016", EEPROM Control: "Direction
   // bit (1=Enable Read)"; Read Serial EEPROM). False at power-on.
   bool eepromRead = false;
-  // The 24C02 on the bus, moved by every write to $800D on a cartridge that carries it, the 256
-  // bytes of PRG RAM; standing idle on one that does not (NESdev wiki, "INES Mapper 016", EEPROM
-  // Control: "only has an effect if a 24C02 EEPROM is present").
+  // The 24C02 or the X24C01 on the bus, moved by every write to $800D on a cartridge that carries
+  // it, the 256 or the 128 bytes of PRG RAM; standing idle on one that does not (NESdev wiki,
+  // "INES Mapper 016", EEPROM Control: "only has an effect if a 24C02 EEPROM is present"; "INES
+  // Mapper 159", Registers).
   I2cEeprom eeprom{};
   [[nodiscard]] bool operator==(const BandaiFcg&) const noexcept = default;
 };
@@ -136,9 +152,10 @@ struct BandaiFcg {
 // the device reads, $E and $F nowhere; under submapper 4 the writes land nowhere. At
 // $6000-$7FFF, the FCG-1/2's range: a write lands likewise by the low nibble, $A acknowledging,
 // taking the enable and raising the interrupt at once with the counter at zero, $B and $C the
-// counter's own two bytes, $D to $F nowhere; under submapper 5 the writes are nobody's. A read
-// of $6000-$7FFF answers bit 4 from the data line, the other bits as the bus holds them, while
-// the cartridge carries the EEPROM and the direction bit is set, under submappers 0 and 5; every
+// counter's own two bytes, $D to $F nowhere; under submapper 5, and under mapper 159, the writes
+// are nobody's. A read of $6000-$7FFF answers bit 4 from the data line, the other bits as the
+// bus holds them, while the cartridge carries the EEPROM and the direction bit is set, under
+// submappers 0 and 5 and under mapper 159; every
 // other read there, and every access below $6000, is nobody's on this board and answers false
 // with `data` untouched. Every cycle moves the counter, whatever its address.
 bool cpuCycle(BandaiFcg& board, const Cartridge& cartridge, CpuPins& pins,

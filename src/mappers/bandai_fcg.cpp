@@ -10,10 +10,20 @@ namespace neasant {
 
 namespace {
 
-// The 24C02's array, the whole of the PRG RAM on a cartridge that carries it ("INES Mapper 016",
-// the lead: "the LZ93D50 ASIC with no or 256 bytes of EEPROM"; 24C02C data sheet, Description:
-// "256 x 8-bit memory").
-constexpr std::size_t kEepromBytes = 256;
+// The EEPROM's array: the X24C01's 128 bytes on mapper 159 and the 24C02's 256 on mapper 16, the
+// whole of the PRG RAM on a cartridge that carries one ("INES Mapper 159", the lead: "a 128-byte
+// serial EEPROM (X24C01)"; "INES Mapper 016", the lead: "the LZ93D50 ASIC with no or 256 bytes
+// of EEPROM"; 24C02C data sheet, Description: "256 x 8-bit memory").
+std::size_t eepromBytes(const Cartridge& cartridge) noexcept {
+  return cartridge.mapper == 159 ? 128 : 256;
+}
+
+// Whether the LZ93D50 answers alone, the FCG-1/2's range nobody's: under submapper 5, and on
+// mapper 159 ("INES Mapper 016", the submapper table, 5: "Responds only in the CPU $8000-$FFFF
+// address range"; "INES Mapper 159", Registers: "the same way as INES Mapper 016, submapper 5").
+bool lz93d50Alone(const Cartridge& cartridge) noexcept {
+  return cartridge.submapper == 5 || cartridge.mapper == 159;
+}
 
 // Whether the board leaves the EEPROM's data line to the device and the pull-up: with the
 // direction bit set, whatever bit 6 holds, or with bit 6 set; with both clear it pulls the line
@@ -98,7 +108,7 @@ void registerWrite(BandaiFcg& board, const Cartridge& cartridge, std::size_t add
       board.eepromClock = (data & 0x20u) != 0;
       board.eepromData = (data & 0x40u) != 0;
       board.eepromRead = (data & 0x80u) != 0;
-      if (cartridge.prgRamBytes == kEepromBytes) {
+      if (cartridge.prgRamBytes == eepromBytes(cartridge)) {
         boards::i2cPresent(board.eeprom, board.eepromClock, releasesDataLine(board), prgRam);
       }
       break;
@@ -119,7 +129,7 @@ bool cpuCycle(BandaiFcg& board, const Cartridge& cartridge, CpuPins& pins,
   if (pins.romSelect()) {
     // The submapper table: under 4 the FCG-1/2 "Responds only in the CPU $6000-$7FFF address
     // range", under 5 the LZ93D50 "only in the CPU $8000-$FFFF address range", under 0 both "in
-    // their respective CPU address ranges".
+    // their respective CPU address ranges"; mapper 159 as submapper 5.
     if (pins.write) {
       if (submapper != 4) registerWrite(board, cartridge, address, pins.data, true, prgRam);
       return true;
@@ -134,14 +144,16 @@ bool cpuCycle(BandaiFcg& board, const Cartridge& cartridge, CpuPins& pins,
   }
   if (address < 0x6000) return false;
   if (pins.write) {
-    if (submapper == 5) return false;
+    if (lz93d50Alone(cartridge)) return false;
     registerWrite(board, cartridge, address, pins.data, false, prgRam);
     return true;
   }
   // Read Serial EEPROM ("$6000-$7FFF read, Submapper 5 only"): bit 4 "Data out from I²C
   // EEPROM", the other seven "Open bus"; answered while the direction bit is set on a cartridge
   // that carries the EEPROM, the line as the device and the board's released drive leave it.
-  if (submapper == 4 || cartridge.prgRamBytes != kEepromBytes || !board.eepromRead) return false;
+  if (submapper == 4 || cartridge.prgRamBytes != eepromBytes(cartridge) || !board.eepromRead) {
+    return false;
+  }
   const bool line = boards::i2cDataLine(board.eeprom, releasesDataLine(board));
   pins.data = static_cast<std::uint8_t>((pins.data & ~0x10u) | (line ? 0x10u : 0x00u));
   return true;

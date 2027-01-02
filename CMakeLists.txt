@@ -91,6 +91,7 @@ add_library(neasant STATIC
   src/mappers/sunsoft3.cpp
   src/mappers/sunsoft4.cpp
   src/mappers/fme7.cpp
+  src/mappers/mapper70.cpp
   src/mappers/jf17.cpp
   src/mappers/vrc3.cpp
   src/mappers/vrc1.cpp

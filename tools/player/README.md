@@ -48,11 +48,21 @@ apart: the FCG-1 and FCG-2 answer at `$6000-$7FFF` and the LZ93D50 at `$8000-$FF
 neither. Four LZ93D50 cartridges carry a 24C02 EEPROM their dumps' headers do not mark, Dragon
 Ball Z II and III, Dragon Ball Z Gaiden and Rokudenashi Blues; each takes `--prg-ram 256
 --battery on`, the EEPROM's 256 bytes as the save. Without them none of the four keeps a save,
-and Rokudenashi Blues stops at its first access to the EEPROM. Holy Diver and Uchuusen: Cosmo
-Carrier share mapper 78 on two wirings of the same board, one driving horizontal or vertical
-mirroring and the other a single screen, which the header's alternative-nametables bit tells
-apart: set is Holy Diver's board and clear Cosmo Carrier's. Both dumps carry the bit, so Cosmo
-Carrier runs under `--submapper 1`; `--submapper 3` names Holy Diver's board outright.
+and Rokudenashi Blues stops at its first access to the EEPROM. Four more LZ93D50 cartridges
+carry a 128-byte X24C01 in the 24C02's place, mapper 159, under a header naming mapper 16:
+Dragon Ball Z: Kyoushuu! Saiya-jin, Magical Taruruuto-kun (Rev 1), Magical Taruruuto-kun 2 and
+SD Gundam Gaiden: Knight Gundam Monogatari; each runs under `--mapper 159`, the chip's 128 bytes
+carried whatever the header says. Three dumps carry no battery bit and take `--battery on` for
+the bytes to be the save: Dragon Ball Z: Kyoushuu! Saiya-jin and the two whose header names
+mapper 159, Magical Taruruuto-kun and SD Gundam Gaiden (Rev 1). Gegege no Kitarou 2 and Pocket
+Zaurus carry a header naming mapper 70, the latch of Family Trainer and Kamen Rider Club, on the
+board that wires the latch's bit 7 to the single screen, mapper 152; each runs under
+`--mapper 152`. Holy
+Diver and Uchuusen: Cosmo Carrier share mapper 78 on two wirings of the same board, one driving
+horizontal or vertical mirroring and the other a single screen, which the header's
+alternative-nametables bit tells apart: set is Holy Diver's board and clear Cosmo Carrier's.
+Both dumps carry the bit, so Cosmo Carrier runs under `--submapper 1`; `--submapper 3` names
+Holy Diver's board outright.
 
 `--console famicom` runs the cartridge in a Famicom, whose cartridge connector carries the
 board's own sound back into the console's output; the default, `nes`, is an NES, whose

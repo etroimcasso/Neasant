@@ -22,6 +22,7 @@
 #include "neasant/mappers/jf11.h"
 #include "neasant/mappers/jf13.h"
 #include "neasant/mappers/jf17.h"
+#include "neasant/mappers/mapper70.h"
 #include "neasant/mappers/mapper78.h"
 #include "neasant/mappers/mapper87.h"
 #include "neasant/mappers/mmc1.h"
@@ -60,8 +61,8 @@ namespace neasant {
 
 using Board = std::variant<Nrom, Mmc1, Uxrom, Cnrom, Mmc3, Mmc5, Axrom, Mmc2, Mmc4, ColorDreams,
                            Cprom, BandaiFcg, Ss88006, Namco163, Vrc24, Vrc6, G101, Tc0190,
-                           Bnrom, Tc0690, H3001, Gxrom, Sunsoft3, Sunsoft4, Fme7, Jf17, Vrc3,
-                           Vrc1, Irem74161, Mapper78, X1005, X1017, Vrc7, Jf13, Mapper87,
+                           Bnrom, Tc0690, H3001, Gxrom, Sunsoft3, Sunsoft4, Fme7, Mapper70, Jf17,
+                           Vrc3, Vrc1, Irem74161, Mapper78, X1005, X1017, Vrc7, Jf13, Mapper87,
                            Sunsoft2, TamS1, NesEvent, Namco108, Jf11, Sunsoft1, Namco175>;
 
 // The board a cartridge's mapper number names, ready to answer. Throws

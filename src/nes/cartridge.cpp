@@ -192,6 +192,11 @@ Cartridge makeCartridge(std::span<const std::uint8_t> image, const CartridgeOver
   if (header.format == HeaderFormat::Ines && cartridge.mapper == 16 && !overrides.prgRamBytes) {
     cartridge.prgRamBytes = header.battery && cartridge.submapper != 4 ? 256 : 0;
   }
+  // NESdev wiki, "INES Mapper 159", the lead: the board carries the X24C01's 128 bytes, which a
+  // NES 2.0 byte 10 of $10 names and an iNES header cannot, on every cartridge made; under either
+  // header format the cartridge carries them unless an override names a size, which boardFor
+  // holds to the chip's; the battery bit decides whether they are the save (bandai_fcg.h).
+  if (cartridge.mapper == 159 && !overrides.prgRamBytes) cartridge.prgRamBytes = 128;
   // NESdev wiki, "INES Mapper 019", the lead and Notes: the chip's 128 bytes of RAM, which NES
   // 2.0's RAM fields do not include and an iNES header cannot name, are carried after the PRG RAM
   // the header or an override names, the save's tail on a cartridge with a battery (namco163.h).

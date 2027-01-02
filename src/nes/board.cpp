@@ -503,7 +503,7 @@ Board bandaiFcgFor(const Cartridge& cartridge) {
       break;
     case 1:
       throw std::invalid_argument("submapper 1 of mapper 16 is the LZ93D50 with a 128-byte 24C01, "
-                                  "mapper 159, which is not built");
+                                  "mapper 159; build the cartridge as mapper 159");
     case 2:
       throw std::invalid_argument("submapper 2 of mapper 16 is the Datach Joint ROM System, "
                                   "mapper 157, which is not built");
@@ -1003,6 +1003,56 @@ Board fme7For(const Cartridge& cartridge) {
                                 std::to_string(cartridge.submapper));
   }
   return Board{Fme7{}};
+}
+
+// Mappers 70 and 152 and what the board of Family Trainer, Kamen Rider Club and Space Shadow
+// carries, and the same latch wired for one screen on Arkanoid II's and Gegege no Kitarou 2's
+// board (NESdev wiki, "INES Mapper 070": Registers, PRG Setup, the note; "INES Mapper 152":
+// Registers, PRG Setup; "NES 2.0 submappers": no entry for either).
+Board mapper70For(const Cartridge& cartridge) {
+  const bool mapper152 = cartridge.mapper == 152;
+  const std::string board = mapper152 ? "Mapper 152's board" : "Mapper 70's board";
+  // The PRG ROM: the latch's four PRG bits on mapper 70 and three on mapper 152; the last bank
+  // is fixed whatever the count, so one bank is enough.
+  const std::size_t prgRom = cartridge.prgRom.size();
+  if (!powerOfTwoWithin(prgRom, 16384, mapper152 ? 131072 : 262144)) {
+    throw std::invalid_argument(board + " carries a power of two from 16 KB to " +
+                                (mapper152 ? "128 KB" : "256 KB") +
+                                " of PRG ROM in 16 KB banks; the header declares " +
+                                std::to_string(prgRom) + " bytes");
+  }
+  // The CHR: the latch's four CHR bits of 8 KB banks, ROM alone.
+  if (cartridge.chrRamBytes != 0 || !powerOfTwoWithin(cartridge.chrRom.size(), 8192, 131072)) {
+    throw std::invalid_argument(board +
+                                " carries 8 to 128 KB of CHR ROM in 8 KB banks and no CHR RAM; "
+                                "the header declares " + chrDeclared(cartridge));
+  }
+  // The PRG RAM: none on either page; the 8 KB an iNES header infers is carried in the cartridge
+  // and decoded by nothing.
+  const std::size_t prgRam = cartridge.prgRamBytes;
+  if (prgRam != 0 && prgRam != 8192) {
+    throw std::invalid_argument(board + " carries no PRG RAM; the header declares " +
+                                std::to_string(prgRam) + " bytes");
+  }
+  // The header's alternative-nametables bit tells the wiring and is never refused; only a layout
+  // the console's RAM cannot give is.
+  if (cartridge.mirroring == Mirroring::FourScreen) {
+    throw std::invalid_argument(board + " has no four-screen RAM");
+  }
+  // On the one-screen wiring the latch drives CIRAM A10 and every arrangement stands aside; on
+  // mapper 70's the arrangement is the board's, fixed.
+  const bool oneScreen = mapper152 || cartridge.header.alternativeNametables;
+  if (!oneScreen && namesSingleScreen(cartridge)) {
+    throw std::invalid_argument(
+        "Mapper 70's board has no single-screen wiring; its nametable arrangement is fixed, and "
+        "the board wired for one screen is mapper 152");
+  }
+  if (cartridge.submapper != 0) {
+    throw std::invalid_argument("no submapper of mapper " + std::to_string(cartridge.mapper) +
+                                " is defined; the header names " +
+                                std::to_string(cartridge.submapper));
+  }
+  return Board{Mapper70{}};
 }
 
 // Mappers 72 and 92 and what Jaleco's JF-17 board carries, mapper 92 the same latch with its
@@ -1598,6 +1648,41 @@ Board jf11For(const Cartridge& cartridge) {
   return Board{Jf11{}};
 }
 
+// Mapper 159 and what the LZ93D50's board with the X24C01 carries, the chip's 128 bytes on every
+// cartridge made (NESdev wiki, "INES Mapper 159": the lead, Banks, Registers; "INES Mapper 016":
+// the submapper table, Similar Mappers; "NES 2.0 submappers": no entry for mapper 159).
+Board mapper159For(const Cartridge& cartridge) {
+  // The PRG ROM: the register's four bits; the last bank is fixed whatever the count, so one bank
+  // is enough.
+  const std::size_t prgRom = cartridge.prgRom.size();
+  if (!powerOfTwoWithin(prgRom, 16384, 262144)) {
+    throw std::invalid_argument(
+        "LZ93D50 with the X24C01 carries a power of two from 16 KB to 256 KB of PRG ROM in 16 KB "
+        "banks; the header declares " + std::to_string(prgRom) + " bytes");
+  }
+  // The CHR: ROM alone, the registers' eight bits of 1 KB banks.
+  if (cartridge.chrRamBytes != 0 || !powerOfTwoWithin(cartridge.chrRom.size(), 8192, 262144)) {
+    throw std::invalid_argument("LZ93D50 with the X24C01 carries 8 to 256 KB of CHR ROM in 1 KB "
+                                "banks and no CHR RAM; the header declares " +
+                                chrDeclared(cartridge));
+  }
+  // The PRG RAM: the X24C01's 128 bytes and nothing else.
+  const std::size_t prgRam = cartridge.prgRamBytes;
+  if (prgRam != 128) {
+    throw std::invalid_argument("LZ93D50 with the X24C01 carries the X24C01's 128 bytes and no "
+                                "other RAM; the cartridge carries " + std::to_string(prgRam) +
+                                " bytes");
+  }
+  // The arrangement register selects the single screens, so every arrangement the config names
+  // stands aside; only a layout the console's RAM cannot give is refused.
+  requireNoExtraNametables("LZ93D50 with the X24C01", cartridge);
+  if (cartridge.submapper != 0) {
+    throw std::invalid_argument("no submapper of mapper 159 is defined; the header names " +
+                                std::to_string(cartridge.submapper));
+  }
+  return Board{BandaiFcg{}};
+}
+
 // Mapper 184 and what the Sunsoft-1's board carries (NESdev wiki, "INES Mapper 184": the lead,
 // Register, Fantasy Zone; "NES 2.0 submappers": no entry for mapper 184).
 Board sunsoft1For(const Cartridge& cartridge) {
@@ -1913,6 +1998,9 @@ Board boardFor(const Cartridge& cartridge, std::span<const std::uint8_t> ramSeed
       return sunsoft4For(cartridge);
     case 69:
       return fme7For(cartridge);
+    case 70:
+    case 152:
+      return mapper70For(cartridge);
     case 72:
     case 92:
       return jf17For(cartridge);
@@ -1952,6 +2040,8 @@ Board boardFor(const Cartridge& cartridge, std::span<const std::uint8_t> ramSeed
       return tqromFor(cartridge);
     case 140:
       return jf11For(cartridge);
+    case 159:
+      return mapper159For(cartridge);
     case 184:
       return sunsoft1For(cartridge);
     case 185:
@@ -1973,7 +2063,8 @@ Board boardFor(const Cartridge& cartridge, std::span<const std::uint8_t> ramSeed
                                   "22 (VRC2), 23 (VRC2, VRC4), 24 (VRC6), 25 (VRC2, VRC4), "
                                   "26 (VRC6), 32 (G-101), 33 (TC0190), 34 (BNROM), 48 (TC0690), "
                                   "65 (H3001), 66 (GxROM), 67 (Sunsoft-3), 68 (Sunsoft-4), "
-                                  "69 (FME-7), 72 (JF-17), 73 (VRC3), 75 (VRC1), "
+                                  "69 (FME-7), 70 (Family Trainer, Kamen Rider Club), "
+                                  "72 (JF-17), 73 (VRC3), 75 (VRC1), "
                                   "76 (NAMCOT-3446), 77 (Irem 74161), "
                                   "78 (Holy Diver, Cosmo Carrier), 80 (X1-005), 82 (X1-017), "
                                   "85 (VRC7), 86 (JF-13), "
@@ -1982,7 +2073,8 @@ Board boardFor(const Cartridge& cartridge, std::span<const std::uint8_t> ramSeed
                                   "92 (JF-17, the bank at $C000), "
                                   "93 (Sunsoft-2, Sunsoft-3R board), 95 (NAMCOT-3425), "
                                   "97 (TAM-S1), 105 (NES-EVENT), 118 (TxSROM), 119 (TQROM), "
-                                  "140 (JF-11, JF-14), 184 (Sunsoft-1), 206 (Namco 108), "
+                                  "140 (JF-11, JF-14), 152 (Arkanoid II, Gegege no Kitarou 2), "
+                                  "159 (LZ93D50, X24C01), 184 (Sunsoft-1), 206 (Namco 108), "
                                   "207 (X1-005, Fudou Myouou Den), "
                                   "210 (Namco 175, Namco 340)");
   }

@@ -82,7 +82,8 @@ constexpr std::string_view kListSeamSunsoft2 =
     "87 (J87), 88 (Namco 108, 128 KB CHR), 89 (Sunsoft-2, Sunsoft-3 board), 92 (JF-17, the bank "
     "at $C000), 93 (Sunsoft-2, Sunsoft-3R board), 95 (NAMCOT-3425)";
 constexpr std::string_view kListSeamSunsoft1 =
-    "140 (JF-11, JF-14), 184 (Sunsoft-1), 206 (Namco 108)";
+    "140 (JF-11, JF-14), 152 (Arkanoid II, Gegege no Kitarou 2), 159 (LZ93D50, X24C01), "
+    "184 (Sunsoft-1), 206 (Namco 108)";
 
 // An iNES header naming `mapper` with `prgUnits` of 16 KB and `chrUnits` of 8 KB, byte 8 zero:
 // the library's shape.
